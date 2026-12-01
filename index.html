@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Luna – dagelijkse check-in</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Luna">
+<meta name="theme-color" content="#FBF7F2">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<style>
+  /* ================= INSTELLINGEN STAAN IN HET SCRIPT ONDERAAN ================= */
+  :root{
+    --bg:#FBF7F2; --card:#FFFFFF; --ink:#2B2633; --muted:#7A7280; --line:#ECE5DC;
+    --accent:#E07A5F; --accent-soft:#FBE3DB; --sage:#7FB09A; --sage-soft:#E3F0E9;
+    --lav:#9C8BCB; --lav-soft:#EEEAF8; --period:#D9534F;
+    --radius:20px; --shadow:0 6px 24px rgba(43,38,51,.07);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:ui-rounded,"SF Pro Rounded",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+    font-size:17px;line-height:1.45}
+  button,input,textarea,select{font:inherit;color:inherit}
+  .app{max-width:480px;margin:0 auto;min-height:100vh;min-height:100dvh;
+    padding:calc(env(safe-area-inset-top) + 16px) 18px calc(env(safe-area-inset-bottom) + 96px)}
+  h1{font-size:28px;margin:4px 0 6px;letter-spacing:-.3px}
+  h2{font-size:20px;margin:22px 0 10px}
+  p{margin:6px 0}
+  .muted{color:var(--muted)} .small{font-size:14px}
+  .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;margin:14px 0}
+  .btn{display:block;width:100%;border:0;border-radius:16px;padding:15px 18px;font-weight:650;
+    background:var(--ink);color:#fff;cursor:pointer;transition:transform .08s,opacity .2s}
+  .btn:active{transform:scale(.98)} .btn:disabled{opacity:.4}
+  .btn.secondary{background:var(--card);color:var(--ink);border:1.5px solid var(--line)}
+  .btn.accent{background:var(--accent)}
+  .btn.danger{background:#fff;color:#B3261E;border:1.5px solid #F0C9C6}
+  .row{display:flex;gap:10px} .row>*{flex:1}
+  label.field{display:block;margin:12px 0 4px;font-weight:600;font-size:15px}
+  input[type=email],input[type=password],input[type=text],input[type=date],input[type=number],textarea{
+    width:100%;border:1.5px solid var(--line);border-radius:14px;padding:13px 14px;background:#fff;outline:none}
+  input:focus,textarea:focus{border-color:var(--lav)}
+  textarea{min-height:120px;resize:vertical}
+  .link{background:none;border:0;color:var(--lav);font-weight:600;padding:6px 0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+  .error{color:#B3261E;font-size:15px;margin-top:8px}
+  .hidden{display:none!important}
+
+  /* mascotte + tekstwolk */
+  .mascot-wrap{display:flex;flex-direction:column;align-items:center;margin:6px 0 4px}
+  .bubble{position:relative;background:var(--card);box-shadow:var(--shadow);border-radius:20px;
+    padding:14px 16px;margin-bottom:10px;max-width:100%;font-size:18px;text-align:center}
+  .bubble:after{content:"";position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);
+    border:10px solid transparent;border-top-color:var(--card);border-bottom:0}
+  .mascot{width:150px;height:130px}
+  .mascot.bounce{animation:bounce 1.6s ease-in-out infinite}
+  @keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+
+  /* stappen */
+  .progress{display:flex;gap:6px;justify-content:center;margin:2px 0 8px}
+  .progress i{width:8px;height:8px;border-radius:50%;background:var(--line)}
+  .progress i.on{background:var(--ink)}
+  .why{font-size:14px;color:var(--muted);background:var(--lav-soft);border-radius:14px;padding:10px 12px;margin-top:8px}
+  .choices{display:grid;gap:10px;margin-top:6px}
+  .choices.five{grid-template-columns:repeat(5,1fr)}
+  .choice{border:1.5px solid var(--line);background:#fff;border-radius:16px;padding:12px 10px;cursor:pointer;text-align:center;font-weight:600}
+  .choice .emo{font-size:30px;display:block;line-height:1.2}
+  .choice .lbl{font-size:12px;color:var(--muted);font-weight:500}
+  .choice.sel{border-color:var(--ink);background:var(--lav-soft)}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+  .chip{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:9px 13px;cursor:pointer;font-size:15px}
+  .chip.sel{border-color:var(--accent);background:var(--accent-soft)}
+  input[type=range]{width:100%;height:36px;accent-color:var(--accent)}
+  .range-labels{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+  .stepnav{display:flex;gap:10px;margin-top:18px}
+  .stepnav .btn{flex:1}
+
+  /* home + geschiedenis */
+  .stat{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+  .stat:last-child{border-bottom:0}
+  .pill{display:inline-block;font-size:13px;border-radius:999px;padding:3px 10px;background:var(--sage-soft);color:#2F6B52;font-weight:600}
+  .pill.period{background:#FBE1E0;color:var(--period)}
+  .hist-item{display:grid;grid-template-columns:62px 1fr auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+  .hist-item:last-child{border-bottom:0}
+  .hist-date{font-weight:700;font-size:15px;line-height:1.2}
+  .hist-date span{display:block;font-weight:500;color:var(--muted);font-size:12px}
+  .bar{height:8px;border-radius:8px;background:var(--line);overflow:hidden}
+  .bar>b{display:block;height:100%;background:linear-gradient(90deg,var(--lav),var(--accent))}
+  .strip{display:flex;align-items:flex-end;gap:3px;height:70px;margin-top:8px}
+  .strip>div{flex:1;border-radius:4px 4px 0 0;background:var(--lav);min-height:3px;position:relative}
+  .strip>div.p{background:var(--period)}
+  .strip>div.empty{background:var(--line)}
+
+  /* navigatie */
+  nav.tabs{position:fixed;left:0;right:0;bottom:0;background:rgba(251,247,242,.94);backdrop-filter:blur(12px);
+    -webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);
+    padding:8px 10px calc(env(safe-area-inset-bottom) + 8px);display:flex;justify-content:center}
+  nav.tabs .inner{max-width:480px;width:100%;display:flex}
+  nav.tabs button{flex:1;background:none;border:0;padding:6px 0;color:var(--muted);font-size:12px;font-weight:600;cursor:pointer}
+  nav.tabs button .ic{display:block;font-size:22px;line-height:1.2}
+  nav.tabs button.on{color:var(--ink)}
+  .demo-banner{background:#FFF4D6;color:#6B5200;border-radius:12px;padding:8px 12px;font-size:13px;margin-bottom:10px}
+  .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 90px);transform:translateX(-50%);
+    background:var(--ink);color:#fff;padding:11px 16px;border-radius:14px;font-size:15px;z-index:20;box-shadow:var(--shadow)}
+  .consent-list li{margin:6px 0}
+  .checkline{display:flex;gap:10px;align-items:flex-start;margin:14px 0}
+  .checkline input{width:22px;height:22px;margin-top:2px;accent-color:var(--ink);flex:none}
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<nav class="tabs hidden" id="tabs"><div class="inner">
+  <button data-tab="home"><span class="ic">🌙</span>Vandaag</button>
+  <button data-tab="history"><span class="ic">📈</span>Geschiedenis</button>
+  <button data-tab="mydata"><span class="ic">🔒</span>Mijn data</button>
+</div></nav>
+
+<script type="module">
+/* =====================================================================
+   INSTELLINGEN – vul hier je eigen Supabase-gegevens in
+   (Supabase > Project Settings > API > Project URL en anon/publishable key)
+   Laat leeg om de app in DEMO-MODUS te bekijken (data blijft dan alleen op dit toestel).
+   ===================================================================== */
+const SUPABASE_URL      = "https://weurbutfsocnerrtiipt.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_7g1X_S6fpstiluRzMqEKuw_YkCCqfdr";
+const MASCOT_NAME       = "Luna";     // werknaam van de mascotte
+const CONSENT_VERSION   = "v1-2026-12";
+/* ===================================================================== */
+
+const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
+const $app = document.getElementById("app");
+const $tabs = document.getElementById("tabs");
+
+/* ---------- hulpfuncties ---------- */
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad = n => String(n).padStart(2,"0");
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const today = () => ymd(new Date());
+const addDays = (s, n) => { const d = new Date(s+"T12:00:00"); d.setDate(d.getDate()+n); return ymd(d); };
+const daysBetween = (a, b) => Math.round((new Date(b+"T12:00:00") - new Date(a+"T12:00:00")) / 864e5);
+const nlDate = (s, opts={weekday:"short", day:"numeric", month:"short"}) => new Date(s+"T12:00:00").toLocaleDateString("nl-NL", opts);
+function toast(msg){ const t=document.createElement("div"); t.className="toast"; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),2600); }
+
+/* ---------- vaste keuzes ---------- */
+const MOODS = [
+  {v:1, e:"😣", l:"heel slecht"}, {v:2, e:"😕", l:"niet zo"}, {v:3, e:"😐", l:"oké"},
+  {v:4, e:"🙂", l:"goed"}, {v:5, e:"😄", l:"heel goed"} ];
+const SLEEP = [
+  {v:1, e:"😫", l:"heel slecht"}, {v:2, e:"🥱", l:"matig"}, {v:3, e:"😐", l:"oké"},
+  {v:4, e:"🙂", l:"goed"}, {v:5, e:"😴", l:"heel goed"} ];
+const SYMPTOMS = [
+  ["hoofdpijn","🤕 Hoofdpijn"],["buikpijn","🌀 Buikpijn / krampen"],["moe","🪫 Moe"],
+  ["rugpijn","🦴 Rugpijn"],["misselijk","🤢 Misselijk"],["opgeblazen","🎈 Opgeblazen"],
+  ["gevoelige_borsten","💗 Gevoelige borsten"],["concentratie","🌫️ Moeite met focussen"],
+  ["prikkelbaar","⚡ Prikkelbaar"],["somber","🌧️ Somber"],["onrustig","🫨 Onrustig / angstig"],
+  ["huid","✨ Huid / puistjes"],["trek","🍫 Veel trek"] ];
+const WORK = [
+  ["niet_gewerkt","💤","Niet achter de laptop gewerkt"],
+  ["ging_goed","💻","Ging goed"],
+  ["moest_pauzeren","☕","Moest pauzeren door vermoeidheid"],
+  ["moest_stoppen","🛑","Moest stoppen, het ging niet meer"] ];
+
+/* =====================================================================
+   DATALAAG – Supabase (echt) of localStorage (demo)
+   ===================================================================== */
+let sb = null;
+const LS = {
+  get(k, d){ try{ return JSON.parse(localStorage.getItem("luna_"+k)) ?? d; }catch{ return d; } },
+  set(k, v){ try{ localStorage.setItem("luna_"+k, JSON.stringify(v)); }catch{} }
+};
+const db = {
+  async init(){
+    if (DEMO) return;
+    const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
+    sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth:{ persistSession:true, autoRefreshToken:true } });
+  },
+  async user(){
+    if (DEMO) return LS.get("demo_user", null);
+    const { data } = await sb.auth.getSession(); return data.session?.user ?? null;
+  },
+  async signIn(email, password){
+    if (DEMO){ const u={id:"demo", email}; LS.set("demo_user", u); return u; }
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) throw error; return data.user;
+  },
+  async signUp(email, password){
+    if (DEMO) return db.signIn(email, password);
+    const { data, error } = await sb.auth.signUp({ email, password });
+    if (error) throw error;
+    if (!data.session) throw new Error("Account gemaakt. Bevestig eerst je e-mail en log dan in.");
+    return data.user;
+  },
+  async signOut(){ if (DEMO){ LS.set("demo_user", null); return; } await sb.auth.signOut(); },
+
+  async getProfile(uid){
+    if (DEMO) return LS.get("profile", null);
+    const { data, error } = await sb.from("profiles").select("*").eq("user_id", uid).maybeSingle();
+    if (error) throw error; return data;
+  },
+  async saveProfile(uid, p){
+    if (DEMO){ LS.set("profile", {...LS.get("profile",{}), ...p, user_id:uid}); return; }
+    const { error } = await sb.from("profiles").upsert({ ...p, user_id:uid }); if (error) throw error;
+  },
+  async hasConsent(uid){
+    if (DEMO) return !!LS.get("consent", null);
+    const { data, error } = await sb.from("consents").select("id").eq("user_id", uid)
+      .eq("consent_version", CONSENT_VERSION).is("withdrawn_at", null).limit(1);
+    if (error) throw error; return data.length > 0;
+  },
+  async giveConsent(uid){
+    if (DEMO){ LS.set("consent", {version:CONSENT_VERSION, given_at:new Date().toISOString()}); return; }
+    const { error } = await sb.from("consents").insert({ user_id:uid, consent_version:CONSENT_VERSION }); if (error) throw error;
+  },
+  async checkins(uid){
+    if (DEMO) return [...LS.get("checkins", [])].sort((a,b)=>a.date.localeCompare(b.date));
+    const { data, error } = await sb.from("checkins").select("*").eq("user_id", uid).order("date", {ascending:true});
+    if (error) throw error; return data;
+  },
+  async saveCheckin(uid, row){
+    if (DEMO){
+      const all = LS.get("checkins", []).filter(c => c.date !== row.date);
+      all.push({...row, user_id:uid, created_at:new Date().toISOString()}); LS.set("checkins", all); return;
+    }
+    const { error } = await sb.from("checkins").upsert({ ...row, user_id:uid }, { onConflict:"user_id,date" });
+    if (error) throw error;
+  },
+  async exportAll(uid){
+    if (DEMO) return { profile:LS.get("profile",null), consent:LS.get("consent",null), checkins:LS.get("checkins",[]), wearable_data:[] };
+    const [p,c,ch,w] = await Promise.all([
+      sb.from("profiles").select("*").eq("user_id",uid),
+      sb.from("consents").select("*").eq("user_id",uid),
+      sb.from("checkins").select("*").eq("user_id",uid).order("date"),
+      sb.from("wearable_data").select("*").eq("user_id",uid).order("measured_at") ]);
+    for (const r of [p,c,ch,w]) if (r.error) throw r.error;
+    return { profile:p.data[0]??null, consents:c.data, checkins:ch.data, wearable_data:w.data };
+  },
+  async deleteAll(uid){
+    if (DEMO){ ["profile","consent","checkins","demo_user"].forEach(k=>LS.set(k,null)); return; }
+    for (const t of ["checkins","wearable_data","profiles"]){
+      const { error } = await sb.from(t).delete().eq("user_id", uid); if (error) throw error;
+    }
+    const { error } = await sb.from("consents").update({ withdrawn_at:new Date().toISOString() }).eq("user_id", uid);
+    if (error) throw error;
+  }
+};
+
+/* =====================================================================
+   MASCOTTE – reageert op energie (0-100)
+   ===================================================================== */
+function mascotSVG(energy = 60){
+  const e = Math.max(0, Math.min(100, energy)) / 100;
+  // kleur van rustig lavendel naar warm koraal
+  const lerp = (a,b) => Math.round(a + (b-a)*e);
+  const col = `rgb(${lerp(178,240)},${lerp(166,152)},${lerp(214,124)})`;
+  const sy = 0.78 + 0.22*e;                 // lijf zakt in bij weinig energie
+  const lid = 7 * (1-e);                     // oogleden zakken
+  const smile = -1 + 13*e;                   // mond: van rustig/moe naar lach (moe is niet verdrietig)
+  const cheek = e > .55 ? .55 : 0;
+  return `<svg class="mascot ${e>.7?'bounce':''}" viewBox="0 0 150 130" aria-label="${MASCOT_NAME}, energie ${Math.round(energy)}">
+    <ellipse cx="75" cy="122" rx="${44+6*(1-e)}" ry="5" fill="rgba(43,38,51,.08)"/>
+    <g transform="translate(75 120) scale(1 ${sy}) translate(-75 -120)">
+      <path d="M75 18 C112 18 128 52 128 82 C128 108 106 120 75 120 C44 120 22 108 22 82 C22 52 38 18 75 18Z" fill="${col}"/>
+      <path d="M58 28 C66 22 84 22 92 28" stroke="rgba(255,255,255,.5)" stroke-width="5" fill="none" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(0 ${10*(1-e)})">
+      <ellipse cx="58" cy="70" rx="7" ry="8" fill="#2B2633"/><ellipse cx="92" cy="70" rx="7" ry="8" fill="#2B2633"/>
+      <circle cx="60.5" cy="67" r="2.2" fill="#fff"/><circle cx="94.5" cy="67" r="2.2" fill="#fff"/>
+      <rect x="49" y="61" width="18" height="${lid}" fill="${col}"/><rect x="83" y="61" width="18" height="${lid}" fill="${col}"/>
+      <ellipse cx="46" cy="84" rx="7" ry="4" fill="#fff" opacity="${cheek}"/><ellipse cx="104" cy="84" rx="7" ry="4" fill="#fff" opacity="${cheek}"/>
+      <path d="M64 88 Q75 ${88+smile} 86 88" stroke="#2B2633" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+    </g>
+  </svg>`;
+}
+const mascot = (text, energy=65) => `<div class="mascot-wrap">${text?`<div class="bubble">${text}</div>`:""}<div class="mascot-slot">${mascotSVG(energy)}</div></div>`;
+
+/* =====================================================================
+   CYCLUSDAG – op basis van startdatum + gelogde menstruatiedagen
+   ===================================================================== */
+function periodStarts(profile, list){
+  const starts = [];
+  const periodDays = new Set(list.filter(c=>c.period).map(c=>c.date));
+  const ps = profile?.last_period_start;
+  if (ps && !periodDays.has(addDays(ps,-1))) starts.push(ps);
+  for (const d of [...periodDays].sort()) if (!periodDays.has(addDays(d,-1))) starts.push(d);
+  return [...new Set(starts)].sort();
+}
+function cycleDayOn(date, profile, list){
+  const starts = periodStarts(profile, list).filter(s => s <= date);
+  if (!starts.length) return null;
+  return daysBetween(starts[starts.length-1], date) + 1;
+}
+
+/* =====================================================================
+   STATE + ROUTER
+   ===================================================================== */
+const S = { user:null, profile:null, list:[], tab:"home" };
+async function loadData(){
+  S.profile = await db.getProfile(S.user.id);
+  S.list = await db.checkins(S.user.id);
+}
+function setTabs(show){
+  $tabs.classList.toggle("hidden", !show);
+  $tabs.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.tab === S.tab));
+}
+$tabs.addEventListener("click", e => { const b = e.target.closest("button"); if (b){ S.tab=b.dataset.tab; route(); } });
+const demoBanner = () => DEMO ? `<div class="demo-banner">Demo-modus: gegevens blijven alleen op dit toestel. Vul je Supabase-gegevens in om echt te verzamelen.</div>` : "";
+
+async function start(){
+  try { await db.init(); } catch(e){ $app.innerHTML = `<div class="card"><p class="error">Kan geen verbinding maken met de database. Controleer je internet en probeer opnieuw.</p></div>`; return; }
+  S.user = await db.user();
+  await route();
+}
+async function route(){
+  if (!S.user) return viewAuth();
+  try{
+    if (!(await db.hasConsent(S.user.id))) return viewConsent();
+    await loadData();
+  }catch(e){ return viewError(e); }
+  if (!S.profile) return viewOnboarding();
+  if (S.tab === "history") return viewHistory();
+  if (S.tab === "mydata") return viewMyData();
+  return viewHome();
+}
+function viewError(e){
+  setTabs(false);
+  $app.innerHTML = `${demoBanner()}<div class="card"><p class="error">Er ging iets mis: ${esc(e.message||e)}</p>
+  <button class="btn secondary" id="retry">Opnieuw proberen</button></div>`;
+  document.getElementById("retry").onclick = route;
+}
+
+/* ---------- 1. Inloggen ---------- */
+function viewAuth(mode="login"){
+  setTabs(false);
+  $app.innerHTML = `${demoBanner()}
+    ${mascot(`Hoi! Ik ben ${MASCOT_NAME}. Ik help je bijhouden hoe je je voelt.`, 75)}
+    <div class="card">
+      <h1>${mode==="login"?"Inloggen":"Account maken"}</h1>
+      <label class="field" for="em">E-mail</label><input id="em" type="email" autocomplete="email" inputmode="email">
+      <label class="field" for="pw">Wachtwoord</label><input id="pw" type="password" autocomplete="${mode==="login"?"current-password":"new-password"}" minlength="6">
+      <p class="error hidden" id="err"></p>
+      <div style="height:14px"></div>
+      <button class="btn" id="go">${mode==="login"?"Inloggen":"Account maken"}</button>
+      <p class="small muted" style="text-align:center;margin-top:12px">
+        ${mode==="login"?"Nog geen account?":"Al een account?"}
+        <button class="link" id="sw">${mode==="login"?"Account maken":"Inloggen"}</button></p>
+    </div>`;
+  document.getElementById("sw").onclick = () => viewAuth(mode==="login"?"signup":"login");
+  document.getElementById("go").onclick = async () => {
+    const em = document.getElementById("em").value.trim(), pw = document.getElementById("pw").value;
+    const err = document.getElementById("err"); err.classList.add("hidden");
+    if (!em || pw.length < 6){ err.textContent="Vul je e-mail in en een wachtwoord van minstens 6 tekens."; err.classList.remove("hidden"); return; }
+    try{ S.user = mode==="login" ? await db.signIn(em,pw) : await db.signUp(em,pw); await route(); }
+    catch(e){
+      const m = /Invalid login/i.test(e.message) ? "E-mail of wachtwoord klopt niet." : e.message;
+      err.textContent = m; err.classList.remove("hidden");
+    }
+  };
+}
+
+/* ---------- 2. Toestemming ---------- */
+function viewConsent(){
+  setTabs(false);
+  $app.innerHTML = `${demoBanner()}
+    ${mascot("Voordat we beginnen: dit gebeurt er met je gegevens.", 60)}
+    <div class="card">
+      <h1>Toestemming</h1>
+      <p>Deze app hoort bij een afstudeerproject over vermoeidheid tijdens de menstruatiecyclus en computerwerk.</p>
+      <ul class="consent-list">
+        <li><b>Wat:</b> elke dag een korte check-in: energie, stemming, slaap, menstruatie, klachten, werk en (als je wilt) een notitie.</li>
+        <li><b>Waarvoor:</b> alleen om patronen te onderzoeken en het ontwerp van de app te verbeteren.</li>
+        <li><b>Wie ziet het:</b> jij, en de onderzoeker (Chloë) voor dit project. Nooit je werkgever, school of anderen.</li>
+        <li><b>Altijd jouw keuze:</b> je kunt je data inzien, downloaden en verwijderen, en op elk moment stoppen.</li>
+        <li><b>Geen diagnose:</b> de app geeft geen medisch advies.</li>
+      </ul>
+      <p class="small muted">Het volledige toestemmingsformulier heb je van Chloë gekregen.</p>
+      <div class="checkline"><input type="checkbox" id="ok"><label for="ok">Ik heb dit gelezen en geef toestemming om mijn gegevens voor dit project te gebruiken.</label></div>
+      <button class="btn" id="go" disabled>Akkoord en verder</button>
+      <button class="btn secondary" id="out" style="margin-top:10px">Liever niet, uitloggen</button>
+    </div>`;
+  const ok = document.getElementById("ok"), go = document.getElementById("go");
+  ok.onchange = () => go.disabled = !ok.checked;
+  go.onclick = async () => { try{ await db.giveConsent(S.user.id); await route(); }catch(e){ viewError(e); } };
+  document.getElementById("out").onclick = async () => { await db.signOut(); S.user=null; route(); };
+}
+
+/* ---------- 3. Eerste keer: profiel ---------- */
+function viewOnboarding(){
+  setTabs(false);
+  $app.innerHTML = `${demoBanner()}
+    ${mascot("Nog even kennismaken. Dan kan ik je cyclusdag bijhouden.", 70)}
+    <div class="card">
+      <label class="field" for="nm">Hoe mag ik je noemen?</label><input id="nm" type="text" autocomplete="given-name">
+      <label class="field" for="lp">Eerste dag van je laatste menstruatie</label><input id="lp" type="date" max="${today()}">
+      <p class="small muted">Weet je het niet precies? Een schatting is prima. Weet je het helemaal niet, laat het dan leeg.</p>
+      <label class="field" for="cl">Hoe lang is je cyclus meestal? (dagen)</label><input id="cl" type="number" min="15" max="60" value="28" inputmode="numeric">
+      <p class="error hidden" id="err"></p>
+      <div style="height:14px"></div>
+      <button class="btn" id="go">Opslaan</button>
+    </div>`;
+  document.getElementById("go").onclick = async () => {
+    const cl = parseInt(document.getElementById("cl").value,10);
+    const p = { display_name:document.getElementById("nm").value.trim() || null,
+      last_period_start:document.getElementById("lp").value || null,
+      avg_cycle_length: (cl>=15 && cl<=60) ? cl : 28 };
+    try{ await db.saveProfile(S.user.id, p); await route(); }
+    catch(e){ const err=document.getElementById("err"); err.textContent=e.message; err.classList.remove("hidden"); }
+  };
+}
+
+/* ---------- 4. Vandaag ---------- */
+function greeting(){
+  const h = new Date().getHours();
+  return h < 6 ? "Nog wakker" : h < 12 ? "Goedemorgen" : h < 18 ? "Goedemiddag" : "Goedenavond";
+}
+function viewHome(){
+  setTabs(true);
+  const name = S.profile?.display_name ? `, ${esc(S.profile.display_name)}` : "";
+  const t = today(), y = addDays(t,-1);
+  const done = S.list.find(c => c.date === t);
+  const missedY = !S.list.find(c => c.date === y) && S.list.length > 0;
+  const cd = cycleDayOn(t, S.profile, S.list);
+  const streak = (() => { let n=0, d=done?t:y; while (S.list.find(c=>c.date===d)){ n++; d=addDays(d,-1); } return n; })();
+
+  let text, energy = 65;
+  if (done){
+    energy = done.energy ?? 60;
+    text = `Dankjewel${name}! Je check-in van vandaag staat erin. 💛`;
+  } else {
+    text = `${greeting()}${name}! Hoe was je dag? Het kost je ongeveer een minuut.`;
+  }
+  $app.innerHTML = `${demoBanner()}
+    ${mascot(text, energy)}
+    ${done ? `<button class="btn secondary" id="edit">Check-in van vandaag aanpassen</button>`
+           : `<button class="btn accent" id="go">Start check-in</button>`}
+    ${missedY ? `<button class="btn secondary" id="goY" style="margin-top:10px">Gisteren vergeten? Vul hem alsnog in</button>` : ""}
+    <div class="card">
+      <div class="stat"><span>Cyclusdag</span><b>${cd ? cd : `<span class="muted small">nog onbekend</span>`}</b></div>
+      <div class="stat"><span>Check-ins op rij</span><b>${streak}</b></div>
+      <div class="stat"><span>Totaal ingevuld</span><b>${S.list.length}</b></div>
+    </div>
+    ${done ? summaryCard(done) : ""}
+    <p class="small muted" style="text-align:center">Tip: zet in Herinneringen op je iPhone een dagelijkse herinnering om 21:00.</p>`;
+  document.getElementById("go")?.addEventListener("click", () => viewCheckin(t));
+  document.getElementById("edit")?.addEventListener("click", () => viewCheckin(t, done));
+  document.getElementById("goY")?.addEventListener("click", () => viewCheckin(y));
+}
+function summaryCard(c){
+  const mood = MOODS.find(m=>m.v===c.mood), sleep = SLEEP.find(m=>m.v===c.sleep_quality);
+  const work = WORK.find(w=>w[0]===c.work_today);
+  const sym = (c.symptoms||[]).map(s => (SYMPTOMS.find(x=>x[0]===s)||[s,s])[1]);
+  return `<div class="card"><h2 style="margin-top:0">Vandaag</h2>
+    <div class="stat"><span>Energie</span><b>${c.energy ?? "–"}/100</b></div>
+    <div class="stat"><span>Stemming</span><b>${mood ? mood.e+" "+mood.l : "–"}</b></div>
+    <div class="stat"><span>Slaap</span><b>${sleep ? sleep.e+" "+sleep.l : "–"}</b></div>
+    <div class="stat"><span>Menstruatie</span><b>${c.period ? `<span class="pill period">ja${c.flow?", "+c.flow:""}</span>` : "nee"}</b></div>
+    <div class="stat"><span>Werk</span><b class="small">${work ? work[1]+" "+work[2] : "–"}</b></div>
+    ${sym.length ? `<p class="small" style="margin-top:10px">${sym.map(esc).join(" · ")}</p>` : ""}
+  </div>`;
+}
+
+/* ---------- 5. Check-in (stap voor stap) ---------- */
+function viewCheckin(date, existing=null){
+  setTabs(false);
+  const t0 = Date.now();
+  const prev = [...S.list].filter(c => c.date < date).pop();           // laatste eerdere check-in
+  const prevIsYesterday = prev && prev.date === addDays(date,-1);
+  const isToday = date === today();
+  const dayWord = isToday ? "vandaag" : "gisteren";
+  const r = existing ? structuredClone(existing) : {
+    date, energy:50, mood:null, sleep_quality:null, period:null, flow:null,
+    symptoms:[], work_today:null, journal:"", yesterday_check:null };
+  if (r.energy == null) r.energy = 50;
+
+  const steps = [];
+  if (prevIsYesterday && prev.energy != null) steps.push("compare");
+  steps.push("energy","mood","sleep","period","symptoms","work","journal");
+  let i = 0;
+
+  const WHY = {
+    compare:"Zo leer ik of je energie van dag tot dag verandert. Later probeer ik dit te voorspellen, en jij vertelt me of het klopt.",
+    energy:"Energie is het belangrijkste wat dit project onderzoekt: wanneer word je moe en hangt dat samen met je cyclus?",
+    mood:"Stemming en energie hangen vaak samen, maar niet altijd. Daarom vraag ik ze los.",
+    sleep:"Slecht slapen kan moeheid verklaren die niets met je cyclus te maken heeft. Zo trek ik geen verkeerde conclusies.",
+    period:"Hiermee houd ik je cyclusdag bij. Dit is nodig om patronen per fase te kunnen zien.",
+    symptoms:"Zo kan ik later zien of een klacht steeds rond dezelfde cyclusdag terugkomt, zodat je er de volgende keer op voorbereid bent.",
+    work:"Dit project gaat over vermoeidheid tijdens computerwerk. Dit laat zien wanneer moeheid je werk echt onderbreekt.",
+    journal:"Helemaal vrijwillig. Soms zegt een paar woorden meer dan een schuifbalk. Alleen jij en de onderzoeker kunnen dit lezen."
+  };
+
+  function render(){
+    const s = steps[i];
+    const dots = `<div class="progress">${steps.map((_,k)=>`<i class="${k<=i?"on":""}"></i>`).join("")}</div>`;
+    let q = "", body = "", energyForMascot = r.energy;
+    switch(s){
+      case "compare":
+        q = `${isToday?"Gisteren":"Eergisteren"} gaf je je energie een <b>${prev.energy}</b>. Voel je je ${dayWord} ongeveer hetzelfde?`;
+        energyForMascot = prev.energy;
+        body = `<div class="choices" style="grid-template-columns:1fr 1fr">
+          ${[["klopt","👍","Ja, ongeveer"],["klopt_niet","↕️","Nee, anders"]].map(([v,e,l]) =>
+            `<button class="choice ${r.yesterday_check===v?"sel":""}" data-v="${v}"><span class="emo">${e}</span>${l}</button>`).join("")}</div>`;
+        break;
+      case "energy":
+        q = `Hoeveel energie had je ${dayWord}?`;
+        body = `<input type="range" id="rng" min="0" max="100" step="1" value="${r.energy}" aria-label="Energie">
+          <div class="range-labels"><span>🪫 leeg</span><span id="rv">${r.energy}</span><span>vol energie ⚡</span></div>`;
+        break;
+      case "mood":
+        q = `Hoe voelde je je ${dayWord}?`;
+        body = `<div class="choices five">${MOODS.map(m=>`<button class="choice ${r.mood===m.v?"sel":""}" data-v="${m.v}"><span class="emo">${m.e}</span><span class="lbl">${m.l}</span></button>`).join("")}</div>`;
+        break;
+      case "sleep":
+        q = `Hoe heb je ${isToday?"afgelopen nacht":"de nacht ervoor"} geslapen?`;
+        body = `<div class="choices five">${SLEEP.map(m=>`<button class="choice ${r.sleep_quality===m.v?"sel":""}" data-v="${m.v}"><span class="emo">${m.e}</span><span class="lbl">${m.l}</span></button>`).join("")}</div>`;
+        break;
+      case "period":
+        q = `Was je ${dayWord} ongesteld?`;
+        body = `<div class="choices" style="grid-template-columns:1fr 1fr">
+            <button class="choice ${r.period===false?"sel":""}" data-p="0"><span class="emo">⚪</span>Nee</button>
+            <button class="choice ${r.period===true?"sel":""}" data-p="1"><span class="emo">🔴</span>Ja</button></div>
+          <div id="flowbox" class="${r.period?"":"hidden"}"><p class="small muted" style="margin-top:14px">Hoeveel?</p>
+            <div class="chips">${["licht","normaal","zwaar"].map(f=>`<button class="chip ${r.flow===f?"sel":""}" data-f="${f}">${f}</button>`).join("")}</div></div>`;
+        break;
+      case "symptoms":
+        q = `Had je ${dayWord} klachten? Kies alles wat past.`;
+        body = `<div class="chips">${SYMPTOMS.map(([v,l])=>`<button class="chip ${r.symptoms.includes(v)?"sel":""}" data-s="${v}">${l}</button>`).join("")}
+          <button class="chip ${r.symptoms.length===0?"sel":""}" data-s="__none">🌿 Geen klachten</button></div>`;
+        break;
+      case "work":
+        q = `Hoe ging werken achter je laptop ${dayWord}?`;
+        body = `<div class="choices">${WORK.map(([v,e,l])=>`<button class="choice ${r.work_today===v?"sel":""}" data-v="${v}" style="text-align:left;display:flex;gap:12px;align-items:center"><span class="emo" style="font-size:24px">${e}</span>${l}</button>`).join("")}</div>`;
+        break;
+      case "journal":
+        q = `Wil je nog iets kwijt over ${dayWord}?`;
+        body = `<textarea id="jr" placeholder="Bijvoorbeeld: wat je moe maakte, wat hielp, of gewoon hoe je dag was…">${esc(r.journal||"")}</textarea>
+          <p class="small muted">Mag ook leeg blijven.</p>`;
+        break;
+    }
+    const canNext = s==="energy" || s==="symptoms" || s==="journal" || s==="period" && r.period!==null && (!r.period || r.flow)
+      || (s==="compare" && r.yesterday_check) || (s==="mood" && r.mood) || (s==="sleep" && r.sleep_quality) || (s==="work" && r.work_today);
+    const last = i === steps.length-1;
+
+    $app.innerHTML = `${demoBanner()}
+      <div class="row" style="align-items:center"><button class="link" id="cancel" style="flex:none">✕ Stoppen</button>
+        <span class="small muted" style="text-align:right">${nlDate(date,{weekday:"long",day:"numeric",month:"long"})}</span></div>
+      ${dots}
+      ${mascot(q, energyForMascot)}
+      <div class="card">${body}
+        <button class="link small" id="whyb">Waarom vraag ik dit?</button>
+        <div class="why hidden" id="why">${WHY[s]}</div>
+      </div>
+      <div class="stepnav">
+        ${i>0?`<button class="btn secondary" id="back">Terug</button>`:""}
+        <button class="btn ${last?"accent":""}" id="next" ${canNext?"":"disabled"}>${last?"Opslaan":"Volgende"}</button>
+      </div>`;
+
+    document.getElementById("cancel").onclick = () => route();
+    document.getElementById("whyb").onclick = () => document.getElementById("why").classList.toggle("hidden");
+    document.getElementById("back")?.addEventListener("click", () => { saveField(); i--; render(); });
+    document.getElementById("next").onclick = async () => { saveField(); if (last) return finish(); i++; render(); };
+
+    const slot = $app.querySelector(".mascot-slot");
+    if (s==="energy"){
+      const rng = document.getElementById("rng"), rv = document.getElementById("rv");
+      rng.oninput = () => { r.energy = +rng.value; rv.textContent = r.energy; slot.innerHTML = mascotSVG(r.energy); };
+    }
+    $app.querySelectorAll(".choice[data-v]").forEach(b => b.onclick = () => {
+      const v = b.dataset.v;
+      if (s==="compare") r.yesterday_check = v;
+      if (s==="mood") r.mood = +v;
+      if (s==="sleep") r.sleep_quality = +v;
+      if (s==="work") r.work_today = v;
+      render();
+    });
+    $app.querySelectorAll(".choice[data-p]").forEach(b => b.onclick = () => { r.period = b.dataset.p==="1"; if(!r.period) r.flow=null; render(); });
+    $app.querySelectorAll(".chip[data-f]").forEach(b => b.onclick = () => { r.flow = b.dataset.f; render(); });
+    $app.querySelectorAll(".chip[data-s]").forEach(b => b.onclick = () => {
+      const v = b.dataset.s;
+      if (v==="__none") r.symptoms = [];
+      else r.symptoms = r.symptoms.includes(v) ? r.symptoms.filter(x=>x!==v) : [...r.symptoms, v];
+      render();
+    });
+  }
+  function saveField(){ const jr = document.getElementById("jr"); if (jr) r.journal = jr.value; }
+
+  async function finish(){
+    const nb = document.getElementById("next"); nb.disabled = true; nb.textContent = "Opslaan…";
+    const tmpList = [...S.list.filter(c=>c.date!==date), r];
+    const row = {
+      date, energy:r.energy, mood:r.mood, sleep_quality:r.sleep_quality, period:!!r.period, flow:r.period?r.flow:null,
+      symptoms:r.symptoms, work_today:r.work_today, journal:(r.journal||"").trim() || null,
+      yesterday_check:r.yesterday_check ?? null, cycle_day:cycleDayOn(date, S.profile, tmpList),
+      duration_seconds: Math.round((Date.now()-t0)/1000) + (existing?.duration_seconds ?? 0)
+    };
+    try{
+      await db.saveCheckin(S.user.id, row);
+      await loadData();
+      setTabs(false);
+      const msg = row.energy < 35
+        ? "Dankjewel. Klinkt als een zware dag. Moe zijn is oké, rust is ook iets doen. 💛"
+        : row.energy > 70 ? "Dankjewel! Fijn dat je zoveel energie had. ✨" : "Dankjewel, staat erin! Tot morgen. 🌙";
+      $app.innerHTML = `${demoBanner()}${mascot(msg, row.energy)}<button class="btn" id="home">Klaar</button>`;
+      document.getElementById("home").onclick = () => { S.tab="home"; route(); };
+    }catch(e){ nb.disabled=false; nb.textContent="Opslaan"; toast("Opslaan mislukt: "+e.message); }
+  }
+  render();
+}
+
+/* ---------- 6. Geschiedenis ---------- */
+function viewHistory(){
+  setTabs(true);
+  const t = today();
+  const days = Array.from({length:28}, (_,k)=>addDays(t, k-27));
+  const byDate = Object.fromEntries(S.list.map(c=>[c.date,c]));
+  const strip = days.map(d => { const c = byDate[d];
+    return c ? `<div class="${c.period?"p":""}" style="height:${Math.max(4,c.energy??0)}%" title="${nlDate(d)}: energie ${c.energy}"></div>` : `<div class="empty" title="${nlDate(d)}: geen check-in"></div>`; }).join("");
+  const items = [...S.list].reverse().slice(0,60).map(c => {
+    const mood = MOODS.find(m=>m.v===c.mood);
+    const cd = cycleDayOn(c.date, S.profile, S.list);
+    const sym = (c.symptoms||[]).map(s => (SYMPTOMS.find(x=>x[0]===s)||[s,s])[1].split(" ")[0]).join(" ");
+    return `<div class="hist-item">
+      <div class="hist-date">${nlDate(c.date,{day:"numeric",month:"short"})}<span>${cd?`dag ${cd}`:""}</span></div>
+      <div><div class="bar"><b style="width:${c.energy??0}%"></b></div>
+        <div class="small muted" style="margin-top:4px">${c.period?`<span class="pill period">🔴</span> `:""}${sym}</div></div>
+      <div style="font-size:22px">${mood?mood.e:""}</div></div>`;
+  }).join("");
+  $app.innerHTML = `${demoBanner()}<h1>Geschiedenis</h1>
+    <div class="card"><b>Energie, laatste 4 weken</b>
+      <div class="strip">${strip}</div>
+      <div class="range-labels" style="margin-top:6px"><span>${nlDate(days[0],{day:"numeric",month:"short"})}</span><span>vandaag</span></div>
+      <p class="small muted" style="margin-top:8px"><span style="color:var(--period)">■</span> dag met menstruatie · <span style="color:var(--lav)">■</span> andere dag · grijs = niet ingevuld</p>
+    </div>
+    <div class="card">${items || `<p class="muted">Nog geen check-ins. Je eerste staat hier na het invullen.</p>`}</div>`;
+}
+
+/* ---------- 7. Mijn data ---------- */
+function download(name, text, type){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function toCSV(rows){
+  if (!rows.length) return "";
+  const cols = ["date","cycle_day","energy","mood","sleep_quality","period","flow","symptoms","work_today","yesterday_check","journal","duration_seconds"];
+  const cell = v => { const s = Array.isArray(v) ? v.join("|") : (v ?? ""); return /[",\n;]/.test(String(s)) ? `"${String(s).replace(/"/g,'""')}"` : s; };
+  return [cols.join(","), ...rows.map(r => cols.map(c => cell(r[c])).join(","))].join("\n");
+}
+function viewMyData(){
+  setTabs(true);
+  $app.innerHTML = `${demoBanner()}<h1>Mijn data</h1>
+    <p class="muted">Jouw gegevens zijn van jou. Hier zie je wat er bewaard wordt en kun je alles downloaden of verwijderen.</p>
+    <div class="card"><b>Wat er wordt bewaard</b>
+      <ul class="small" style="padding-left:18px;margin:8px 0 0">
+        <li>Je e-mailadres (om in te loggen)</li>
+        <li>Je naam, startdatum laatste menstruatie en cycluslengte</li>
+        <li>Je dagelijkse check-ins: energie, stemming, slaap, menstruatie, klachten, werk en notities</li>
+        <li>Hoe lang het invullen duurde (om de app sneller te maken)</li>
+        <li>Later, als je dat wilt: hartslag en temperatuur van de Apple Watch</li>
+      </ul>
+      <p class="small muted" style="margin-top:8px">Alleen jij en de onderzoeker kunnen dit zien. Niets wordt gedeeld met je werkgever, school of andere partijen.</p>
+    </div>
+    <div class="card"><b>Mijn profiel</b>
+      <label class="field" for="lp">Eerste dag laatste menstruatie (bij start)</label><input id="lp" type="date" max="${today()}" value="${esc(S.profile?.last_period_start||"")}">
+      <label class="field" for="cl">Gemiddelde cycluslengte</label><input id="cl" type="number" min="15" max="60" value="${esc(S.profile?.avg_cycle_length||28)}">
+      <div style="height:12px"></div><button class="btn secondary" id="savep">Profiel opslaan</button>
+    </div>
+    <div class="card"><b>Downloaden</b><p class="small muted">Neem je gegevens mee, bijvoorbeeld naar een andere app.</p>
+      <div class="row"><button class="btn secondary" id="csv">CSV (Excel)</button><button class="btn secondary" id="json">JSON (alles)</button></div>
+    </div>
+    <div class="card"><b>Stoppen</b>
+      <p class="small muted">Dit verwijdert al je check-ins en je profiel en trekt je toestemming in. Dit kan niet ongedaan worden gemaakt. Wil je ook je account laten verwijderen, laat het Chloë weten.</p>
+      <button class="btn danger" id="del">Toestemming intrekken en alles verwijderen</button>
+    </div>
+    <button class="btn secondary" id="out">Uitloggen</button>
+    <p class="small muted" style="text-align:center;margin-top:14px">Toestemmingsversie ${CONSENT_VERSION}</p>`;
+  document.getElementById("savep").onclick = async () => {
+    const cl = parseInt(document.getElementById("cl").value,10);
+    try{ await db.saveProfile(S.user.id, { display_name:S.profile?.display_name ?? null,
+      last_period_start:document.getElementById("lp").value || null, avg_cycle_length:(cl>=15&&cl<=60)?cl:28 });
+      await loadData(); toast("Profiel opgeslagen"); }catch(e){ toast("Mislukt: "+e.message); }
+  };
+  document.getElementById("csv").onclick = async () => { try{ const d = await db.exportAll(S.user.id); download(`mijn-checkins-${today()}.csv`, toCSV(d.checkins), "text/csv"); }catch(e){ toast("Mislukt: "+e.message); } };
+  document.getElementById("json").onclick = async () => { try{ const d = await db.exportAll(S.user.id); download(`mijn-data-${today()}.json`, JSON.stringify(d,null,2), "application/json"); }catch(e){ toast("Mislukt: "+e.message); } };
+  document.getElementById("del").onclick = async () => {
+    const b = document.getElementById("del");
+    if (b.dataset.sure !== "1"){ b.dataset.sure="1"; b.textContent="Weet je het zeker? Tik nogmaals om alles te verwijderen"; return; }
+    try{ await db.deleteAll(S.user.id); await db.signOut(); S.user=null; S.tab="home"; toast("Je gegevens zijn verwijderd"); route(); }
+    catch(e){ toast("Mislukt: "+e.message); }
+  };
+  document.getElementById("out").onclick = async () => { await db.signOut(); S.user=null; S.tab="home"; route(); };
+}
+
+start();
+</script>
+</body>
+</html>

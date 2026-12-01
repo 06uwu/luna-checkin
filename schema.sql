@@ -1,0 +1,99 @@
+-- =============================================================
+-- Cyclus check-in – database (Supabase / Postgres)
+-- Plak dit volledige bestand in Supabase > SQL Editor > New query > Run
+-- Veilig om opnieuw te draaien.
+-- =============================================================
+
+-- 1. Profiel: basisgegevens per gebruiker -----------------------
+create table if not exists public.profiles (
+  user_id            uuid primary key references auth.users(id) on delete cascade,
+  display_name       text,
+  last_period_start  date,              -- eerste dag van de laatste menstruatie (bij start)
+  avg_cycle_length   int default 28 check (avg_cycle_length between 15 and 60),
+  created_at         timestamptz not null default now(),
+  updated_at         timestamptz not null default now()
+);
+
+-- 2. Toestemming: wanneer en voor welke versie ---------------------
+create table if not exists public.consents (
+  id               bigint generated always as identity primary key,
+  user_id          uuid not null references auth.users(id) on delete cascade,
+  consent_version  text not null,
+  given_at         timestamptz not null default now(),
+  withdrawn_at     timestamptz
+);
+
+-- 3. Dagelijkse check-in --------------------------------------------
+create table if not exists public.checkins (
+  id                   bigint generated always as identity primary key,
+  user_id              uuid not null references auth.users(id) on delete cascade,
+  date                 date not null,                         -- de dag waar de check-in over gaat
+  energy               int  check (energy between 0 and 100), -- schuifbalk 0-100
+  mood                 int  check (mood between 1 and 5),     -- 1 = heel slecht, 5 = heel goed
+  sleep_quality        int  check (sleep_quality between 1 and 5),
+  period               boolean not null default false,        -- menstruatie vandaag?
+  flow                 text check (flow in ('licht','normaal','zwaar')),
+  symptoms             text[] not null default '{}',
+  work_today           text check (work_today in ('niet_gewerkt','ging_goed','moest_pauzeren','moest_stoppen')),
+  journal              text,
+  yesterday_check      text check (yesterday_check in ('klopt','klopt_niet')), -- 'voel je je net als gisteren?'
+  cycle_day            int,                                   -- berekend door de app op het moment van invullen
+  duration_seconds     int,                                   -- hoe lang het invullen duurde (onderzoek)
+  created_at           timestamptz not null default now(),
+  updated_at           timestamptz not null default now(),
+  unique (user_id, date)
+);
+
+-- 4. Wearable-data (voor later: Apple Watch via HealthKit) ----------
+create table if not exists public.wearable_data (
+  id           bigint generated always as identity primary key,
+  user_id      uuid not null references auth.users(id) on delete cascade,
+  metric       text not null,          -- bijv. 'heart_rate', 'wrist_temperature', 'hrv', 'sleep'
+  value        double precision,        -- leeg laten bij ontbrekende meting, NOOIT 0 invullen
+  unit         text,                    -- bijv. 'bpm', 'degC_delta', 'ms'
+  measured_at  timestamptz not null,    -- wanneer gemeten
+  received_at  timestamptz not null default now(), -- wanneer in de app binnengekomen
+  source       text                     -- bijv. 'apple_watch_series_12', later 'eigen_sieraad'
+);
+create index if not exists wearable_user_time on public.wearable_data (user_id, measured_at);
+create index if not exists consents_user on public.consents (user_id);
+
+-- updated_at automatisch bijwerken ---------------------------------
+create or replace function public.touch_updated_at() returns trigger
+language plpgsql set search_path = '' as $$ begin new.updated_at = now(); return new; end $$;
+
+drop trigger if exists profiles_touch on public.profiles;
+create trigger profiles_touch before update on public.profiles
+  for each row execute function public.touch_updated_at();
+
+drop trigger if exists checkins_touch on public.checkins;
+create trigger checkins_touch before update on public.checkins
+  for each row execute function public.touch_updated_at();
+
+-- =============================================================
+-- ROW LEVEL SECURITY: iedereen ziet en wijzigt ALLEEN haar eigen data
+-- =============================================================
+alter table public.profiles      enable row level security;
+alter table public.consents      enable row level security;
+alter table public.checkins      enable row level security;
+alter table public.wearable_data enable row level security;
+
+do $$
+declare t text;
+begin
+  foreach t in array array['profiles','consents','checkins','wearable_data'] loop
+    execute format('drop policy if exists "eigen data lezen" on public.%I', t);
+    execute format('drop policy if exists "eigen data toevoegen" on public.%I', t);
+    execute format('drop policy if exists "eigen data wijzigen" on public.%I', t);
+    execute format('drop policy if exists "eigen data verwijderen" on public.%I', t);
+
+    execute format('create policy "eigen data lezen" on public.%I for select to authenticated using ((select auth.uid()) = user_id)', t);
+    execute format('create policy "eigen data toevoegen" on public.%I for insert to authenticated with check ((select auth.uid()) = user_id)', t);
+    execute format('create policy "eigen data wijzigen" on public.%I for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id)', t);
+    execute format('create policy "eigen data verwijderen" on public.%I for delete to authenticated using ((select auth.uid()) = user_id)', t);
+  end loop;
+end $$;
+
+-- Niet-ingelogde bezoekers krijgen nergens toegang
+revoke all on public.profiles, public.consents, public.checkins, public.wearable_data from anon;
+grant select, insert, update, delete on public.profiles, public.consents, public.checkins, public.wearable_data to authenticated;
