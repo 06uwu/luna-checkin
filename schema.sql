@@ -31,7 +31,7 @@ create table if not exists public.checkins (
   energy               int  check (energy between 0 and 100), -- schuifbalk 0-100
   mood                 int  check (mood between 1 and 5),     -- 1 = heel slecht, 5 = heel goed
   sleep_quality        int  check (sleep_quality between 1 and 5),
-  period               boolean not null default false,        -- menstruatie vandaag?
+  period               boolean default false,                 -- menstruatie vandaag? (leeg = overgeslagen)
   flow                 text check (flow in ('licht','normaal','zwaar')),
   symptoms             text[] not null default '{}',
   work_today           text check (work_today in ('niet_gewerkt','ging_goed','moest_pauzeren','moest_stoppen')),
@@ -39,6 +39,8 @@ create table if not exists public.checkins (
   yesterday_check      text check (yesterday_check in ('klopt','klopt_niet')), -- 'voel je je net als gisteren?'
   cycle_day            int,                                   -- berekend door de app op het moment van invullen
   duration_seconds     int,                                   -- hoe lang het invullen duurde (onderzoek)
+  notes                jsonb not null default '{}'::jsonb,    -- vrije tekst per vraag, bijv. {"energy":"..."}
+  skipped              text[] not null default '{}',          -- overgeslagen vragen
   created_at           timestamptz not null default now(),
   updated_at           timestamptz not null default now(),
   unique (user_id, date)

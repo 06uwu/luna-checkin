@@ -63,7 +63,8 @@
   .progress i.on{background:var(--ink)}
   .why{font-size:14px;color:var(--muted);background:var(--lav-soft);border-radius:14px;padding:10px 12px;margin-top:8px}
   .choices{display:grid;gap:10px;margin-top:6px}
-  .choices.five{grid-template-columns:repeat(5,1fr)}
+  .choices.five{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+  .choices.five .choice{padding:10px 2px}
   .choice{border:1.5px solid var(--line);background:#fff;border-radius:16px;padding:12px 10px;cursor:pointer;text-align:center;font-weight:600}
   .choice .emo{font-size:30px;display:block;line-height:1.2}
   .choice .lbl{font-size:12px;color:var(--muted);font-weight:500}
@@ -450,12 +451,13 @@ function summaryCard(c){
   const work = WORK.find(w=>w[0]===c.work_today);
   const sym = (c.symptoms||[]).map(s => (SYMPTOMS.find(x=>x[0]===s)||[s,s])[1]);
   return `<div class="card"><h2 style="margin-top:0">Vandaag</h2>
-    <div class="stat"><span>Energie</span><b>${c.energy ?? "–"}/100</b></div>
+    <div class="stat"><span>Energie</span><b>${c.energy == null ? "–" : c.energy + "/100"}</b></div>
     <div class="stat"><span>Stemming</span><b>${mood ? mood.e+" "+mood.l : "–"}</b></div>
     <div class="stat"><span>Slaap</span><b>${sleep ? sleep.e+" "+sleep.l : "–"}</b></div>
-    <div class="stat"><span>Menstruatie</span><b>${c.period ? `<span class="pill period">ja${c.flow?", "+c.flow:""}</span>` : "nee"}</b></div>
+    <div class="stat"><span>Menstruatie</span><b>${c.period ? `<span class="pill period">ja${c.flow?", "+c.flow:""}</span>` : c.period === false ? "nee" : "–"}</b></div>
     <div class="stat"><span>Werk</span><b class="small">${work ? work[1]+" "+work[2] : "–"}</b></div>
     ${sym.length ? `<p class="small" style="margin-top:10px">${sym.map(esc).join(" · ")}</p>` : ""}
+    ${Object.values(c.notes||{}).filter(Boolean).map(n => `<p class="small muted" style="margin-top:8px">✏️ ${esc(n)}</p>`).join("")}
   </div>`;
 }
 
@@ -470,7 +472,11 @@ function viewCheckin(date, existing=null){
   const r = existing ? structuredClone(existing) : {
     date, energy:50, mood:null, sleep_quality:null, period:null, flow:null,
     symptoms:[], work_today:null, journal:"", yesterday_check:null };
+  r.notes = { ...(r.notes || {}) };
+  r.skipped = [...(r.skipped || [])];
+  r.symptoms = r.symptoms || [];
   if (r.energy == null) r.energy = 50;
+  const unskip = s => { r.skipped = r.skipped.filter(x => x !== s); };
 
   const steps = [];
   if (prevIsYesterday && prev.energy != null) steps.push("compare");
@@ -491,7 +497,7 @@ function viewCheckin(date, existing=null){
   function render(){
     const s = steps[i];
     const dots = `<div class="progress">${steps.map((_,k)=>`<i class="${k<=i?"on":""}"></i>`).join("")}</div>`;
-    let q = "", body = "", energyForMascot = r.energy;
+    let q = "", body = "", energyForMascot = r.energy ?? 60;
     switch(s){
       case "compare":
         q = `${isToday?"Gisteren":"Eergisteren"} gaf je je energie een <b>${prev.energy}</b>. Voel je je ${dayWord} ongeveer hetzelfde?`;
@@ -536,9 +542,16 @@ function viewCheckin(date, existing=null){
           <p class="small muted">Mag ook leeg blijven.</p>`;
         break;
     }
-    const canNext = s==="energy" || s==="symptoms" || s==="journal" || s==="period" && r.period!==null && (!r.period || r.flow)
+    const hasNote = s !== "journal" && !!(r.notes[s] || "").trim();
+    const answered = s==="energy" || s==="symptoms" || s==="journal" || (s==="period" && r.period!==null && (!r.period || r.flow))
       || (s==="compare" && r.yesterday_check) || (s==="mood" && r.mood) || (s==="sleep" && r.sleep_quality) || (s==="work" && r.work_today);
+    const canNext = answered || hasNote;
     const last = i === steps.length-1;
+    const noteBox = s === "journal" ? "" : `
+        <button class="link small" id="noteb">✏️ ${hasNote ? "Jouw woorden" : "Liever typen?"}</button>
+        <div id="notebox" class="${hasNote ? "" : "hidden"}">
+          <textarea id="note" style="min-height:80px" placeholder="Zeg het in je eigen woorden…">${esc(r.notes[s] || "")}</textarea>
+        </div>`;
 
     $app.innerHTML = `${demoBanner()}
       <div class="row" style="align-items:center"><button class="link" id="cancel" style="flex:none">✕ Stoppen</button>
@@ -546,18 +559,29 @@ function viewCheckin(date, existing=null){
       ${dots}
       ${mascot(q, energyForMascot)}
       <div class="card">${body}
-        <button class="link small" id="whyb">Waarom vraag ik dit?</button>
+        ${noteBox}
+        <div><button class="link small" id="whyb">Waarom vraag ik dit?</button></div>
         <div class="why hidden" id="why">${WHY[s]}</div>
       </div>
       <div class="stepnav">
         ${i>0?`<button class="btn secondary" id="back">Terug</button>`:""}
         <button class="btn ${last?"accent":""}" id="next" ${canNext?"":"disabled"}>${last?"Opslaan":"Volgende"}</button>
-      </div>`;
+      </div>
+      <p style="text-align:center;margin:10px 0 0"><button class="link small" id="skip" style="color:var(--muted)">${last?"Overslaan en opslaan":"Deze vraag overslaan"}</button></p>`;
 
     document.getElementById("cancel").onclick = () => route();
     document.getElementById("whyb").onclick = () => document.getElementById("why").classList.toggle("hidden");
     document.getElementById("back")?.addEventListener("click", () => { saveField(); i--; render(); });
-    document.getElementById("next").onclick = async () => { saveField(); if (last) return finish(); i++; render(); };
+    document.getElementById("next").onclick = async () => { saveField(); unskip(s); if (last) return finish(); i++; render(); };
+    document.getElementById("skip").onclick = () => { skipStep(s); if (last) return finish(); i++; render(); };
+    document.getElementById("noteb")?.addEventListener("click", () => {
+      const nb = document.getElementById("notebox"); nb.classList.toggle("hidden");
+      if (!nb.classList.contains("hidden")) document.getElementById("note").focus();
+    });
+    document.getElementById("note")?.addEventListener("input", e => {
+      r.notes[s] = e.target.value;
+      document.getElementById("next").disabled = !(answered || e.target.value.trim());
+    });
 
     const slot = $app.querySelector(".mascot-slot");
     if (s==="energy"){
@@ -566,6 +590,7 @@ function viewCheckin(date, existing=null){
     }
     $app.querySelectorAll(".choice[data-v]").forEach(b => b.onclick = () => {
       const v = b.dataset.v;
+      saveField();
       if (s==="compare") r.yesterday_check = v;
       if (s==="mood") r.mood = +v;
       if (s==="sleep") r.sleep_quality = +v;
@@ -581,13 +606,31 @@ function viewCheckin(date, existing=null){
       render();
     });
   }
-  function saveField(){ const jr = document.getElementById("jr"); if (jr) r.journal = jr.value; }
+  function saveField(){
+    const jr = document.getElementById("jr"); if (jr) r.journal = jr.value;
+    const nt = document.getElementById("note"); if (nt) r.notes[steps[i]] = nt.value;
+  }
+  function skipStep(s){
+    saveField();
+    if (s==="compare") r.yesterday_check = null;
+    if (s==="energy") r.energy = null;
+    if (s==="mood") r.mood = null;
+    if (s==="sleep") r.sleep_quality = null;
+    if (s==="period"){ r.period = null; r.flow = null; }
+    if (s==="symptoms") r.symptoms = [];
+    if (s==="work") r.work_today = null;
+    if (s==="journal") r.journal = "";
+    if (!r.skipped.includes(s)) r.skipped.push(s);
+  }
 
   async function finish(){
     const nb = document.getElementById("next"); nb.disabled = true; nb.textContent = "Opslaan…";
     const tmpList = [...S.list.filter(c=>c.date!==date), r];
+    const notes = Object.fromEntries(Object.entries(r.notes).map(([k,v]) => [k, (v||"").trim()]).filter(([,v]) => v));
     const row = {
-      date, energy:r.energy, mood:r.mood, sleep_quality:r.sleep_quality, period:!!r.period, flow:r.period?r.flow:null,
+      date, energy:r.energy, mood:r.mood, sleep_quality:r.sleep_quality,
+      period: r.period === null || r.period === undefined ? null : !!r.period, flow:r.period?r.flow:null,
+      notes, skipped:r.skipped,
       symptoms:r.symptoms, work_today:r.work_today, journal:(r.journal||"").trim() || null,
       yesterday_check:r.yesterday_check ?? null, cycle_day:cycleDayOn(date, S.profile, tmpList),
       duration_seconds: Math.round((Date.now()-t0)/1000) + (existing?.duration_seconds ?? 0)
@@ -596,10 +639,11 @@ function viewCheckin(date, existing=null){
       await db.saveCheckin(S.user.id, row);
       await loadData();
       setTabs(false);
-      const msg = row.energy < 35
+      const msg = row.energy == null ? "Dankjewel, staat erin! Tot morgen. 🌙"
+        : row.energy < 35
         ? "Dankjewel. Klinkt als een zware dag. Moe zijn is oké, rust is ook iets doen. 💛"
         : row.energy > 70 ? "Dankjewel! Fijn dat je zoveel energie had. ✨" : "Dankjewel, staat erin! Tot morgen. 🌙";
-      $app.innerHTML = `${demoBanner()}${mascot(msg, row.energy)}<button class="btn" id="home">Klaar</button>`;
+      $app.innerHTML = `${demoBanner()}${mascot(msg, row.energy ?? 60)}<button class="btn" id="home">Klaar</button>`;
       document.getElementById("home").onclick = () => { S.tab="home"; route(); };
     }catch(e){ nb.disabled=false; nb.textContent="Opslaan"; toast("Opslaan mislukt: "+e.message); }
   }
@@ -621,7 +665,7 @@ function viewHistory(){
     return `<div class="hist-item">
       <div class="hist-date">${nlDate(c.date,{day:"numeric",month:"short"})}<span>${cd?`dag ${cd}`:""}</span></div>
       <div><div class="bar"><b style="width:${c.energy??0}%"></b></div>
-        <div class="small muted" style="margin-top:4px">${c.period?`<span class="pill period">🔴</span> `:""}${sym}</div></div>
+        <div class="small muted" style="margin-top:4px">${c.period?`<span class="pill period">🔴</span> `:""}${sym}${(c.journal || Object.keys(c.notes||{}).length) ? " ✏️" : ""}</div></div>
       <div style="font-size:22px">${mood?mood.e:""}</div></div>`;
   }).join("");
   $app.innerHTML = `${demoBanner()}<h1>Geschiedenis</h1>
@@ -641,8 +685,8 @@ function download(name, text, type){
 }
 function toCSV(rows){
   if (!rows.length) return "";
-  const cols = ["date","cycle_day","energy","mood","sleep_quality","period","flow","symptoms","work_today","yesterday_check","journal","duration_seconds"];
-  const cell = v => { const s = Array.isArray(v) ? v.join("|") : (v ?? ""); return /[",\n;]/.test(String(s)) ? `"${String(s).replace(/"/g,'""')}"` : s; };
+  const cols = ["date","cycle_day","energy","mood","sleep_quality","period","flow","symptoms","work_today","yesterday_check","journal","notes","skipped","duration_seconds"];
+  const cell = v => { const s = Array.isArray(v) ? v.join("|") : (v && typeof v === "object") ? JSON.stringify(v) : (v ?? ""); return /[",\n;]/.test(String(s)) ? `"${String(s).replace(/"/g,'""')}"` : s; };
   return [cols.join(","), ...rows.map(r => cols.map(c => cell(r[c])).join(","))].join("\n");
 }
 function viewMyData(){
@@ -653,7 +697,8 @@ function viewMyData(){
       <ul class="small" style="padding-left:18px;margin:8px 0 0">
         <li>Je e-mailadres (om in te loggen)</li>
         <li>Je naam, startdatum laatste menstruatie en cycluslengte</li>
-        <li>Je dagelijkse check-ins: energie, stemming, slaap, menstruatie, klachten, werk en notities</li>
+        <li>Je dagelijkse check-ins: energie, stemming, slaap, menstruatie, klachten, werk en alles wat je zelf typt</li>
+        <li>Welke vragen je overslaat (zodat de vragen beter kunnen worden)</li>
         <li>Hoe lang het invullen duurde (om de app sneller te maken)</li>
         <li>Later, als je dat wilt: hartslag en temperatuur van de Apple Watch</li>
       </ul>
