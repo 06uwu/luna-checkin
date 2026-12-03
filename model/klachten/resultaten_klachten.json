@@ -1,0 +1,156 @@
+{
+  "klachten": {
+    "buikpijn": {
+      "A": 0.836,
+      "B": 0.841,
+      "C": 0.843,
+      "dagen_met_klacht_pct": 8.4
+    },
+    "concentratie": {
+      "A": 0.677,
+      "B": 0.685,
+      "C": 0.686,
+      "dagen_met_klacht_pct": 4.2
+    },
+    "duizelig": {
+      "A": "niet mogelijk",
+      "B": 0.536,
+      "C": 0.544,
+      "dagen_met_klacht_pct": 2.2
+    },
+    "gevoelige_borsten": {
+      "A": 0.776,
+      "B": 0.792,
+      "C": 0.794,
+      "dagen_met_klacht_pct": 8.3
+    },
+    "hoofdpijn": {
+      "A": 0.621,
+      "B": 0.632,
+      "C": 0.607,
+      "dagen_met_klacht_pct": 3.4
+    },
+    "huid": {
+      "A": 0.699,
+      "B": 0.669,
+      "C": 0.71,
+      "dagen_met_klacht_pct": 6.8
+    },
+    "misselijk": {
+      "A": 0.554,
+      "B": 0.552,
+      "C": 0.56,
+      "dagen_met_klacht_pct": 2.3
+    },
+    "nachtzweten": {
+      "A": "niet mogelijk",
+      "B": 0.647,
+      "C": 0.668,
+      "dagen_met_klacht_pct": 3.7
+    },
+    "onrustig": {
+      "A": 0.64,
+      "B": 0.641,
+      "C": 0.634,
+      "dagen_met_klacht_pct": 2.9
+    },
+    "opgeblazen": {
+      "A": 0.752,
+      "B": 0.751,
+      "C": 0.746,
+      "dagen_met_klacht_pct": 4.8
+    },
+    "prikkelbaar": {
+      "A": 0.716,
+      "B": 0.72,
+      "C": 0.719,
+      "dagen_met_klacht_pct": 5.1
+    },
+    "rugpijn": {
+      "A": 0.718,
+      "B": 0.71,
+      "C": 0.712,
+      "dagen_met_klacht_pct": 4.1
+    },
+    "somber": {
+      "A": 0.695,
+      "B": 0.686,
+      "C": 0.667,
+      "dagen_met_klacht_pct": 4.0
+    },
+    "trek": {
+      "A": 0.678,
+      "B": 0.675,
+      "C": 0.691,
+      "dagen_met_klacht_pct": 5.4
+    }
+  },
+  "stemming": {
+    "gem_fout_model": 0.63,
+    "gem_fout_eigen_gemiddelde": 0.608,
+    "dagen": 6021
+  },
+  "voorstellen_nieuwe_opties": [
+    {
+      "user_id": "nep-01",
+      "nieuwe_optie": "slecht geslapen",
+      "keer_genoemd": 8
+    },
+    {
+      "user_id": "nep-01",
+      "nieuwe_optie": "badend in zweet wakker",
+      "keer_genoemd": 6
+    },
+    {
+      "user_id": "nep-01",
+      "nieuwe_optie": "lekker gesport",
+      "keer_genoemd": 9
+    },
+    {
+      "user_id": "nep-01",
+      "nieuwe_optie": "drukke dag",
+      "keer_genoemd": 3
+    },
+    {
+      "user_id": "nep-01",
+      "nieuwe_optie": "licht in mijn hoofd",
+      "keer_genoemd": 3
+    },
+    {
+      "user_id": "nep-01",
+      "nieuwe_optie": "deadline morgen",
+      "keer_genoemd": 6
+    },
+    {
+      "user_id": "nep-01",
+      "nieuwe_optie": "gezellig met vrienden",
+      "keer_genoemd": 4
+    },
+    {
+      "user_id": "nep-01",
+      "nieuwe_optie": "nachtzweten",
+      "keer_genoemd": 4
+    },
+    {
+      "user_id": "nep-02",
+      "nieuwe_optie": "deadline morgen",
+      "keer_genoemd": 8
+    },
+    {
+      "user_id": "nep-02",
+      "nieuwe_optie": "drukke dag",
+      "keer_genoemd": 9
+    },
+    {
+      "user_id": "nep-02",
+      "nieuwe_optie": "gezellig met vrienden",
+      "keer_genoemd": 4
+    },
+    {
+      "user_id": "nep-02",
+      "nieuwe_optie": "slecht geslapen",
+      "keer_genoemd": 7
+    }
+  ],
+  "n_voorstellen": 209
+}

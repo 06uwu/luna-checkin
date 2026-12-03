@@ -724,7 +724,8 @@ function viewMessageTest(date){
     let q, body, canNext, nextLabel = "Volgende";
     if (st.step === 1){
       q = "Welk bericht zou je het liefst van mij krijgen?";
-      body = `<p class="small muted" style="margin:0 0 10px">${esc(sc.ctx)}</p><div class="choices">${cards(st.fav)}</div>`;
+      body = `<p class="small muted" style="margin:0 0 10px">${esc(sc.ctx)}</p><div class="choices">${cards(st.fav)}</div>
+        <button class="chip ${st.fav==="niet_weten"?"sel":""}" id="nietweten" style="margin-top:10px">🙈 Dit wil ik liever helemaal niet van tevoren weten</button>`;
       canNext = !!st.fav;
     } else if (st.step === 2){
       q = "En welke zou je juist NIET willen krijgen?";
@@ -745,15 +746,17 @@ function viewMessageTest(date){
       <div class="stepnav">${st.step>1?`<button class="btn secondary" id="back">Terug</button>`:""}
         <button class="btn ${st.step===3?"accent":""}" id="next" ${canNext?"":"disabled"}>${nextLabel}</button></div>`;
     document.getElementById("cancel").onclick = () => { S.tab="home"; route(); };
-    document.getElementById("back")?.addEventListener("click", () => { saveWhy(); st.step--; render(); });
+    document.getElementById("back")?.addEventListener("click", () => { saveWhy(); st.step = (st.step === 3 && st.fav === "niet_weten") ? 1 : st.step - 1; render(); });
     $app.querySelectorAll(".choice[data-t]").forEach(b => b.onclick = () => {
       if (b.disabled) return;
       if (st.step === 1) st.fav = b.dataset.t; else st.least = b.dataset.t;
       render();
     });
     document.getElementById("none")?.addEventListener("click", () => { st.least = "geen"; render(); });
+    document.getElementById("nietweten")?.addEventListener("click", () => { st.fav = "niet_weten"; render(); });
     document.getElementById("next").onclick = async () => {
       saveWhy();
+      if (st.step === 1 && st.fav === "niet_weten"){ st.least = null; st.step = 3; return render(); }  // geen 'welke niet' nodig
       if (st.step < 3){ if (st.step === 1 && st.least === st.fav) st.least = null; st.step++; return render(); }
       const nb = document.getElementById("next"); nb.disabled = true; nb.textContent = "Opslaan…";
       try{
