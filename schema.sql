@@ -125,3 +125,43 @@ create policy "eigen data wijzigen" on public.message_ratings for update to auth
 create policy "eigen data verwijderen" on public.message_ratings for delete to authenticated using ((select auth.uid()) = user_id);
 revoke all on public.message_ratings from anon;
 grant select, insert, update, delete on public.message_ratings to authenticated;
+
+-- 7. Chat met Luna + klachten die via de chat zijn toegevoegd (dec 2026) --------
+create table if not exists public.chat_messages (
+  id           bigint generated always as identity primary key,
+  user_id      uuid not null references auth.users(id) on delete cascade,
+  role         text not null check (role in ('user','luna')),
+  content      text not null,
+  source       text check (source in ('ai','ingebouwd')),   -- antwoord van AI of van de ingebouwde regels
+  symptoms     text[] not null default '{}',                  -- klachten die Luna in het bericht herkende
+  created_at   timestamptz not null default now()
+);
+create index if not exists chat_user_time on public.chat_messages (user_id, created_at);
+
+create table if not exists public.symptom_logs (
+  id           bigint generated always as identity primary key,
+  user_id      uuid not null references auth.users(id) on delete cascade,
+  date         date not null,
+  symptom      text not null,
+  source       text not null default 'chat',
+  created_at   timestamptz not null default now(),
+  unique (user_id, date, symptom)
+);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['chat_messages','symptom_logs'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('drop policy if exists "eigen data lezen" on public.%I', t);
+    execute format('drop policy if exists "eigen data toevoegen" on public.%I', t);
+    execute format('drop policy if exists "eigen data wijzigen" on public.%I', t);
+    execute format('drop policy if exists "eigen data verwijderen" on public.%I', t);
+    execute format('create policy "eigen data lezen" on public.%I for select to authenticated using ((select auth.uid()) = user_id)', t);
+    execute format('create policy "eigen data toevoegen" on public.%I for insert to authenticated with check ((select auth.uid()) = user_id)', t);
+    execute format('create policy "eigen data wijzigen" on public.%I for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id)', t);
+    execute format('create policy "eigen data verwijderen" on public.%I for delete to authenticated using ((select auth.uid()) = user_id)', t);
+    execute format('revoke all on public.%I from anon', t);
+    execute format('grant select, insert, update, delete on public.%I to authenticated', t);
+  end loop;
+end $$;

@@ -105,6 +105,39 @@
   .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 90px);transform:translateX(-50%);
     background:var(--ink);color:#fff;padding:11px 16px;border-radius:14px;font-size:15px;z-index:20;box-shadow:var(--shadow)}
   .consent-list li{margin:6px 0}
+
+  /* Luna-tip (mini-mascotte) + chat */
+  .tipcard{display:flex;gap:12px;align-items:center;cursor:pointer;text-align:left;width:100%;border:0;font:inherit}
+  .tipcard .av svg{width:64px;height:56px}
+  .tipcard .t{flex:1}
+  .tipcard .lab{font-size:12px;font-weight:700;color:var(--lav);text-transform:uppercase;letter-spacing:.4px}
+  .tipcard .go{font-size:14px;font-weight:650;color:var(--accent);margin-top:4px;display:block}
+  .chathead{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+  .chathead .av svg{width:52px;height:46px}
+  .msgs{display:flex;flex-direction:column;gap:10px;padding-bottom:8px}
+  .msg{max-width:84%;padding:11px 14px;border-radius:18px;font-size:16px;white-space:pre-wrap;word-wrap:break-word}
+  .msg.me{align-self:flex-end;background:var(--ink);color:#fff;border-bottom-right-radius:6px}
+  .lrow{display:flex;gap:8px;align-items:flex-end}
+  .lrow .av svg{width:34px;height:30px}
+  .msg.luna{background:var(--card);box-shadow:var(--shadow);border-bottom-left-radius:6px}
+  .msg.safe{background:#FFF4D6;box-shadow:none}
+  .msg .src{display:block;font-size:11px;color:var(--muted);margin-top:4px}
+  .sugs{display:flex;flex-wrap:wrap;gap:7px;margin:2px 0 4px 42px}
+  .sugs .chip{font-size:14px;padding:7px 11px;text-align:left}
+  .faq{margin:4px 0 8px}
+  .faq .chip{font-size:14px;padding:8px 12px;text-align:left}
+  .confirm{margin-left:42px;background:var(--sage-soft);border-radius:16px;padding:12px 14px;font-size:15px}
+  .confirm .row{margin-top:8px}.confirm .btn{padding:10px 12px;font-size:15px}
+  .typing{display:inline-flex;gap:4px}.typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:tp 1s infinite}
+  .typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+  @keyframes tp{0%,100%{opacity:.25}50%{opacity:1}}
+  .composer{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 62px);display:flex;justify-content:center;
+    background:linear-gradient(rgba(251,247,242,0),var(--bg) 30%);padding:14px 10px 8px;z-index:5}
+  .composer .inner{max-width:480px;width:100%;display:flex;gap:8px;align-items:flex-end}
+  .composer textarea{min-height:46px;max-height:120px;border-radius:22px;padding:11px 16px;resize:none}
+  .composer .send{flex:none;width:46px;height:46px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:20px;cursor:pointer}
+  .composer .send:disabled{opacity:.4}
+  .chatpad{height:150px}
   .checkline{display:flex;gap:10px;align-items:flex-start;margin:14px 0}
   .checkline input{width:22px;height:22px;margin-top:2px;accent-color:var(--ink);flex:none}
 </style>
@@ -113,6 +146,7 @@
 <div class="app" id="app"></div>
 <nav class="tabs hidden" id="tabs"><div class="inner">
   <button data-tab="home"><span class="ic">🌙</span>Vandaag</button>
+  <button data-tab="chat"><span class="ic">💬</span>Luna</button>
   <button data-tab="history"><span class="ic">📈</span>Geschiedenis</button>
   <button data-tab="mydata"><span class="ic">🔒</span>Mijn data</button>
 </div></nav>
@@ -126,7 +160,7 @@
 const SUPABASE_URL      = "https://weurbutfsocnerrtiipt.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_7g1X_S6fpstiluRzMqEKuw_YkCCqfdr";
 const MASCOT_NAME       = "Luna";     // werknaam van de mascotte
-const CONSENT_VERSION   = "v1-2026-12";
+const CONSENT_VERSION   = "v2-2026-12";   // v2: AI-chat toegevoegd
 /* ===================================================================== */
 
 const DEMO = !SUPABASE_URL || !SUPABASE_ANON_KEY;
@@ -236,20 +270,49 @@ const db = {
     const { error } = await sb.from("message_ratings").upsert({ ...row, user_id:uid }, { onConflict:"user_id,checkin_date" });
     if (error) throw error;
   },
+  async chat(uid){
+    if (DEMO) return LS.get("chat", []).slice(-60);
+    const { data, error } = await sb.from("chat_messages").select("*").eq("user_id", uid).order("created_at", {ascending:false}).limit(60);
+    if (error) throw error; return data.reverse();
+  },
+  async saveChat(uid, row){
+    if (DEMO){ const all = LS.get("chat", []); all.push({...row, created_at:new Date().toISOString()}); LS.set("chat", all.slice(-200)); return; }
+    const { error } = await sb.from("chat_messages").insert({ ...row, user_id:uid }); if (error) throw error;
+  },
+  async symptomLogs(uid){
+    if (DEMO) return LS.get("slogs", []);
+    const { data, error } = await sb.from("symptom_logs").select("date,symptom,source").eq("user_id", uid).gte("date", addDays(today(),-90));
+    if (error) throw error; return data;
+  },
+  async addSymptoms(uid, date, list){
+    if (DEMO){ const all = LS.get("slogs", []); for (const s of list) if (!all.some(x=>x.date===date&&x.symptom===s)) all.push({date, symptom:s, source:"chat"}); LS.set("slogs", all); return; }
+    const { error } = await sb.from("symptom_logs").upsert(list.map(s => ({ user_id:uid, date, symptom:s, source:"chat" })), { onConflict:"user_id,date,symptom", ignoreDuplicates:true });
+    if (error) throw error;
+  },
+  async askAI(body){
+    if (DEMO) return null;
+    try{
+      const { data, error } = await sb.functions.invoke("luna-chat", { body });
+      if (error || !data || data.geen_ai || !data.antwoord) return null;
+      return data;
+    }catch{ return null; }
+  },
   async exportAll(uid){
-    if (DEMO) return { profile:LS.get("profile",null), consent:LS.get("consent",null), checkins:LS.get("checkins",[]), message_ratings:LS.get("ratings",[]), wearable_data:[] };
-    const [p,c,ch,w,mr] = await Promise.all([
+    if (DEMO) return { profile:LS.get("profile",null), consent:LS.get("consent",null), checkins:LS.get("checkins",[]), message_ratings:LS.get("ratings",[]), chat_messages:LS.get("chat",[]), symptom_logs:LS.get("slogs",[]), wearable_data:[] };
+    const [p,c,ch,w,mr,cm,sl] = await Promise.all([
       sb.from("profiles").select("*").eq("user_id",uid),
       sb.from("consents").select("*").eq("user_id",uid),
       sb.from("checkins").select("*").eq("user_id",uid).order("date"),
       sb.from("wearable_data").select("*").eq("user_id",uid).order("measured_at"),
-      sb.from("message_ratings").select("*").eq("user_id",uid).order("checkin_date") ]);
-    for (const r of [p,c,ch,w,mr]) if (r.error) throw r.error;
-    return { profile:p.data[0]??null, consents:c.data, checkins:ch.data, message_ratings:mr.data, wearable_data:w.data };
+      sb.from("message_ratings").select("*").eq("user_id",uid).order("checkin_date"),
+      sb.from("chat_messages").select("*").eq("user_id",uid).order("created_at"),
+      sb.from("symptom_logs").select("*").eq("user_id",uid).order("date") ]);
+    for (const r of [p,c,ch,w,mr,cm,sl]) if (r.error) throw r.error;
+    return { profile:p.data[0]??null, consents:c.data, checkins:ch.data, message_ratings:mr.data, chat_messages:cm.data, symptom_logs:sl.data, wearable_data:w.data };
   },
   async deleteAll(uid){
-    if (DEMO){ ["profile","consent","checkins","ratings","demo_user"].forEach(k=>LS.set(k,null)); return; }
-    for (const t of ["checkins","message_ratings","wearable_data","profiles"]){
+    if (DEMO){ ["profile","consent","checkins","ratings","chat","slogs","demo_user"].forEach(k=>LS.set(k,null)); return; }
+    for (const t of ["checkins","message_ratings","chat_messages","symptom_logs","wearable_data","profiles"]){
       const { error } = await sb.from(t).delete().eq("user_id", uid); if (error) throw error;
     }
     const { error } = await sb.from("consents").update({ withdrawn_at:new Date().toISOString() }).eq("user_id", uid);
@@ -304,12 +367,250 @@ function cycleDayOn(date, profile, list){
 }
 
 /* =====================================================================
+   LUNA'S BREIN – fase, patronen, klachten herkennen, ingebouwde antwoorden
+   (de AI-serverfunctie 'luna-chat' gebruikt dezelfde context; zonder AI-sleutel
+    of offline antwoordt Luna met deze ingebouwde regels)
+   ===================================================================== */
+function cycleLength(){
+  const st = periodStarts(S.profile, S.list);
+  const lens = st.slice(1).map((s,k) => daysBetween(st[k], s)).filter(n => n >= 18 && n <= 45);
+  if (lens.length >= 2){ const a=[...lens].sort((x,y)=>x-y); return a[Math.floor(a.length/2)]; }
+  return S.profile?.avg_cycle_length || 28;
+}
+function phaseInfo(date = today()){
+  const cd = cycleDayOn(date, S.profile, S.list);
+  if (!cd) return null;
+  const L = cycleLength(), ov = L - 14;
+  const st = periodStarts(S.profile, S.list).filter(s => s <= date);
+  const next = addDays(st[st.length-1], L);
+  let key, naam;
+  if (cd > L + 7)          { key="laat";  naam="later dan verwacht"; }
+  else if (cd <= 5)        { key="men";   naam="menstruatie"; }
+  else if (cd < ov - 1)    { key="foll";  naam="folliculaire fase (na je menstruatie)"; }
+  else if (cd <= ov + 1)   { key="ovu";   naam="rond je eisprong"; }
+  else if (cd >= L - 5)    { key="pms";   naam="laatste dagen voor je menstruatie"; }
+  else                     { key="lut";   naam="luteale fase (na je eisprong)"; }
+  return { cd, L, key, naam, next, dagenTot: daysBetween(date, next) };
+}
+const symLabel = v => (SYMPTOMS.find(x=>x[0]===v)||[v,v])[1];
+const symWord = v => symLabel(v).replace(/^\S+\s/,"").toLowerCase();
+/* klachten uit eerdere cycli rond dezelfde cyclusdag (±2), niet de laatste 10 dagen */
+function patroonRondVandaag(){
+  const p = phaseInfo(); if (!p) return [];
+  const st = periodStarts(S.profile, S.list);
+  const cycles = {}, gezien = new Set();          // per cyclus: welke klachten rond deze dag (±2)
+  for (const c of S.list){
+    if (c.date > addDays(today(),-10)) continue;
+    const cd = cycleDayOn(c.date, S.profile, S.list); if (!cd || Math.abs(cd - p.cd) > 2) continue;
+    const start = st.filter(s => s <= c.date).pop(); gezien.add(start);
+    for (const s of c.symptoms||[]) (cycles[s] ||= new Set()).add(start);
+  }
+  const tot = gezien.size;
+  return Object.entries(cycles).map(([s,set]) => ({ s, n:set.size, tot }))
+    .filter(x => x.n >= 2).sort((a,b)=>b.n-a.n);
+}
+function recenteKlachten(dagen = 7){
+  const from = addDays(today(), -dagen), cnt = {};
+  for (const c of S.list) if (c.date > from) for (const s of c.symptoms||[]) cnt[s]=(cnt[s]||0)+1;
+  for (const x of S.slogs) if (x.date > from && !S.list.some(c=>c.date===x.date && (c.symptoms||[]).includes(x.symptom))) cnt[x.symptom]=(cnt[x.symptom]||0)+1;
+  return Object.entries(cnt).sort((a,b)=>b[1]-a[1]);
+}
+const avg = a => a.length ? Math.round(a.reduce((x,y)=>x+y,0)/a.length) : null;
+
+/* korte samenvatting voor de AI – geen naam, geen notities of dagboek */
+function chatContext(){
+  const p = phaseInfo(), t = today();
+  const wk = S.list.filter(c => c.date > addDays(t,-7) && c.energy != null).map(c=>c.energy);
+  const all = S.list.filter(c => c.energy != null).map(c=>c.energy);
+  const sl = S.list.filter(c => c.date > addDays(t,-3) && c.sleep_quality).map(c=>c.sleep_quality);
+  const pat = patroonRondVandaag(), rec = recenteKlachten();
+  return [
+    `Datum vandaag: ${t}`,
+    p ? `Cyclusdag: ${p.cd} (gebruikelijke cycluslengte ~${p.L} dagen). Fase: ${p.naam}.` : "Cyclusdag: onbekend (nog geen menstruatiedatum).",
+    p ? `Volgende menstruatie verwacht rond ${p.next} (onzekerheid ±3 dagen).` : "",
+    wk.length ? `Energie laatste 7 dagen gemiddeld ${avg(wk)}/100 (over alle dagen ${avg(all)}/100).` : "Nog geen energie-gegevens.",
+    sl.length ? `Slaap laatste nachten: ${sl.map(v=>SLEEP.find(m=>m.v===v)?.l).join(", ")}.` : "",
+    rec.length ? `Klachten laatste 7 dagen: ${rec.map(([s,n])=>`${s} (${n}x)`).join(", ")}.` : "Geen klachten gelogd laatste 7 dagen.",
+    pat.length ? `Eerdere cycli rond deze cyclusdag: ${pat.map(x=>`${x.s} (in ${x.n} van ${x.tot} cycli)`).join(", ")}.` : "",
+    `Check-in vandaag ingevuld: ${S.list.some(c=>c.date===t) ? "ja" : "nee"}. Aantal check-ins totaal: ${S.list.length}.`
+  ].filter(Boolean).join("\n");
+}
+
+/* --- klachten herkennen in getypte tekst (zelfde woordenlijst als model/klachten/tekst_categorieen.py) --- */
+const WOORDEN = {
+  hoofdpijn:["hoofdpijn","koppijn","migraine","hoofd bonkt","barstende hoofd","pijn in mijn hoofd"],
+  buikpijn:["buikpijn","kramp","krampen","menstruatiepijn","pijn in mijn buik","onderbuik","steken in mijn buik"],
+  moe:["moe","vermoeid","uitgeput","kapot","geen energie","weinig energie","futloos","batterij leeg","lege batterij"],
+  rugpijn:["rugpijn","pijn in mijn rug","onderrug","rug doet pijn"],
+  misselijk:["misselijk","kotsen","overgeven","braakneigingen","maag van streek"],
+  opgeblazen:["opgeblazen","bloated","dikke buik","vol gevoel","winderig"],
+  gevoelige_borsten:["gevoelige borsten","pijnlijke borsten","borsten doen pijn","gespannen borsten"],
+  concentratie:["concentratie","focussen","focus","wazig","brain fog","hersenmist","kan niet nadenken","afgeleid"],
+  prikkelbaar:["prikkelbaar","geïrriteerd","geirriteerd","chagrijnig","kort lontje","snel boos","geprikkeld"],
+  somber:["somber","verdrietig","down","huilerig","huilen","depressief","neerslachtig","rotgevoel"],
+  onrustig:["onrustig","angstig","gespannen","stress","paniek","zenuwachtig","nerveus","opgejaagd"],
+  huid:["puistje","puistjes","acne","pukkel","pukkels","huid","vette huid","breakout"],
+  trek:["trek","honger","zin in zoet","chocola","snaaien","eetbuien","cravings","zoetekauw"]
+};
+const norm = s => " " + String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9 ]+/g," ").replace(/\s+/g," ") + " ";
+function herkenKlachten(tekst){
+  const t = norm(tekst), uit = new Set();
+  for (const [k, ws] of Object.entries(WOORDEN))
+    for (const w of ws){ const n = norm(w).trimEnd(); if (t.includes(n)) { uit.add(k); break; } }
+  return [...uit];
+}
+/* gaat het over NU (ik heb …) of is het een algemene vraag (wat helpt tegen …)? */
+const overNu = tekst => /\b(ik heb|ik ben|ik voel|ik zit|heb ik|ben ik|voel me|voel ik|last van|vandaag|nu |sinds vanochtend|al de hele dag|mn |mijn (hoofd|buik|rug|huid|borsten))/.test(norm(tekst));
+
+/* --- veiligheid: gaat altijd voor, ook als de AI aan staat --- */
+function veiligheid(tekst){
+  const t = norm(tekst);
+  if (/zelfmoord|suicid|niet meer leven|dood willen|dood wil|wil dood|einde aan (mijn leven|maken)|mezelf (pijn doen|snijden|iets aandoen)|zelfbeschadig|zelf beschadig/.test(t))
+    return { soort:"113", antwoord:"Wat fijn dat je het me vertelt, en wat zwaar dat je je zo voelt. Je hoeft hier niet alleen mee te blijven zitten. Praat er vandaag nog over met iemand: bel of chat anoniem met 113 Zelfmoordpreventie (113 of gratis 0800-0113, chat via 113.nl), dag en nacht. Ben je in direct gevaar, bel dan 112." };
+  if (/flauw(gevallen|vallen|te)|bewusteloos|ondraaglijk|(heel|super|extreem) hevige? (pijn|buikpijn)|koorts/.test(t))
+    return { soort:"112", antwoord:"Dit klinkt als iets waar je niet mee moet wachten. Bel je huisarts, of buiten kantooruren de huisartsenpost. Bij flauwvallen of heel heftige, plotselinge pijn: bel 112. Ik ben geen arts, dus laat dit echt even checken." };
+  if (/elk uur|elke uur|doorbloed|heel veel bloed|super veel bloed|grote stolsels|bloed(en|ing)? tussen|tussendoor bloed|al (drie|3|vier|4|vijf|5) maanden niet|maanden niet ongesteld|zwanger/.test(t))
+    return { soort:"huisarts", antwoord:"Dat is iets om met je huisarts te bespreken. Het hoeft niet ernstig te zijn, maar het is wel iets wat een arts moet bekijken: ik kan het uit je gegevens niet beoordelen. Wil je, dan help ik je opschrijven wat je wilt vragen." };
+  return null;
+}
+
+/* --- ingebouwde kennis per klacht --- */
+const KENNIS = {
+  buikpijn:{ uit:"Krampen komen door stofjes (prostaglandines) waardoor je baarmoeder samentrekt. Dat is meestal het sterkst op dag 1 en 2.",
+    tips:["Warmte helpt echt: een kruik of warm bad ontspant de spieren.","Rustig bewegen, zoals een wandeling, maakt het vaak minder.","Een gewone pijnstiller werkt het best als je hem op tijd neemt; kijk voor de dosis op de bijsluiter."],
+    arts:"Ga naar de huisarts als pijnstillers niet helpen of als je door de pijn niet kunt werken of slapen." },
+  hoofdpijn:{ uit:"Vlak voor en tijdens je menstruatie daalt je oestrogeen, en dat geeft bij veel vrouwen hoofdpijn.",
+    tips:["Drink extra water, ook als je geen dorst hebt.","Kijk elke 20 minuten even 20 seconden weg van je scherm.","Zet je scherm wat minder fel en neem een korte pauze buiten."],
+    arts:"Ga naar de huisarts bij hoofdpijn die anders voelt dan normaal, of samen met uitval, wazig zien of koorts." },
+  moe:{ uit:"In de dagen voor je menstruatie en de eerste dagen ervan zijn vermoeidheid en slechter slapen heel normaal. Je lichaam werkt dan harder en je temperatuur is iets hoger.",
+    tips:["Plan je zwaarste taak op het moment dat je meestal de meeste energie hebt.","Werk in blokjes van 25 à 45 minuten met korte pauzes.","Een korte wandeling bij daglicht geeft vaak meer energie dan nog een koffie."],
+    arts:"Ben je wekenlang moe, ook buiten je menstruatie om, laat dan bij de huisarts bijvoorbeeld je ijzer checken." },
+  rugpijn:{ uit:"Onderrugpijn hoort vaak bij menstruatiekrampen: het is dezelfde pijn die uitstraalt.",
+    tips:["Warmte op je onderrug helpt.","Sta elk half uur even op en rek je uit.","Zet je laptop op ooghoogte zodat je minder voorover hangt."],
+    arts:"Ga naar de huisarts als de pijn niet bij je cyclus lijkt te horen of steeds erger wordt." },
+  misselijk:{ uit:"Misselijkheid rond je menstruatie komt door dezelfde stofjes die krampen geven.",
+    tips:["Eet kleine beetjes, en liever iets droogs.","Gember (thee) helpt bij veel mensen.","Frisse lucht en rustig ademen."],
+    arts:"Moet je veel overgeven of kun je niets binnenhouden, bel dan de huisarts. Kun je zwanger zijn, doe dan een test." },
+  opgeblazen:{ uit:"Hormonen zorgen ervoor dat je in de dagen voor je menstruatie meer vocht vasthoudt.",
+    tips:["Minder zout en wat meer water helpt juist.","Bewegen helpt je darmen op gang.","Draag iets wat lekker zit: niet erg om toe te geven aan joggingbroek-dagen."],
+    arts:"Blijft je buik opgezet buiten je cyclus om, bespreek het dan met je huisarts." },
+  gevoelige_borsten:{ uit:"Na je eisprong stijgt progesteron. Daardoor kunnen je borsten gevoelig of gespannen zijn tot je menstruatie begint.",
+    tips:["Een goed zittende, zachte bh helpt.","Warmte of juist iets koels kan prettig zijn.","Minder cafeïne helpt bij sommige vrouwen."],
+    arts:"Voel je een knobbel, of houdt het niet op na je menstruatie, ga dan naar de huisarts." },
+  concentratie:{ uit:"Veel vrouwen merken in de dagen voor hun menstruatie dat focussen moeilijker gaat. Dat zit niet tussen je oren.",
+    tips:["Doe moeilijk denkwerk 's ochtends en makkelijke taken later.","Zet meldingen een uur uit.","Schrijf op waar je gebleven bent voordat je pauze neemt."],
+    arts:"Duurt het langer dan je menstruatieperiode, bespreek het dan met je huisarts." },
+  prikkelbaar:{ uit:"Sneller geïrriteerd zijn voor je menstruatie komt door schommelende hormonen die je stemming beïnvloeden.",
+    tips:["Plan geen moeilijke gesprekken op deze dagen als dat kan.","Even 5 minuten alleen, met koptelefoon op, helpt.","Bewegen haalt spanning weg."],
+    arts:"Ben je elke cyclus zó prikkelbaar dat het je relaties of werk raakt, dan is PMDD iets om met je huisarts te bespreken." },
+  somber:{ uit:"Somberheid in de dagen voor je menstruatie komt veel voor en zakt vaak weg als je menstruatie begint.",
+    tips:["Wees mild voor jezelf: het ligt niet aan jou.","Zoek iemand op of stuur een vriendin een berichtje.","Daglicht en een klein beetje beweging helpen."],
+    arts:"Ben je langer dan 2 weken somber, of heb je gedachten aan jezelf iets aandoen, praat dan met je huisarts of 113." },
+  onrustig:{ uit:"Onrust en spanning kunnen sterker zijn in de week voor je menstruatie.",
+    tips:["Adem 4 tellen in en 6 tellen uit, een paar minuten lang.","Schrijf op wat in je hoofd zit; dan hoeft het daar niet te blijven.","Minder koffie op deze dagen."],
+    arts:"Heb je vaak paniekaanvallen of gaat het niet over, praat er dan over met je huisarts." },
+  huid:{ uit:"Vlak voor je menstruatie maakt je huid meer talg aan door je hormonen. Daardoor krijg je makkelijker puistjes, vaak rond je kin.",
+    tips:["Was je gezicht mild, niet vaker dan 2 keer per dag.","Niet aan puistjes zitten, hoe verleidelijk ook.","Een niet-vette, milde crème houdt je huid in balans."],
+    arts:"Heb je veel pijnlijke, diepe puisten, dan kan de huisarts helpen." },
+  trek:{ uit:"Na je eisprong verbruikt je lichaam iets meer energie, en hormonen geven meer zin in zoet en koolhydraten. Dat is echt, niet zwak.",
+    tips:["Eet regelmatig, dan krijg je minder plotselinge trek.","Combineer zoet met iets eiwitrijks, zoals yoghurt of noten.","Zin in chocola? Gewoon nemen, gewoon een stukje."],
+    arts:"Heb je het gevoel dat eten je leven gaat beheersen, praat er dan over met je huisarts." }
+};
+const FASE_UITLEG = {
+  men:"Je bent ongesteld. Je hormonen zijn nu laag; veel vrouwen hebben dan minder energie, vooral op dag 1 en 2.",
+  foll:"Je zit in de fase na je menstruatie. Oestrogeen stijgt, en bij veel vrouwen komt de energie dan terug.",
+  ovu:"Je zit rond je eisprong. Veel vrouwen voelen zich dan het energiekst.",
+  lut:"Je zit in de fase na je eisprong. Progesteron stijgt, je temperatuur is iets hoger en je kunt sneller moe worden.",
+  pms:"Je zit in de laatste dagen voor je menstruatie. Hormonen dalen; moe, prikkelbaar of hoofdpijn zijn nu heel normaal.",
+  laat:"Je menstruatie is later dan ik verwachtte. Dat kan door stress, ziek zijn of slecht slapen. Gaat het om meer dan een week en kun je zwanger zijn, doe dan een test."
+};
+const VAAK_GESTELD = [
+  "Waarom ben ik zo moe voor mijn menstruatie?",
+  "Wat helpt tegen krampen?",
+  "Wanneer word ik weer ongesteld?",
+  "In welke fase zit ik nu?",
+  "Hoe kan ik beter slapen in deze fase?",
+  "Waarom heb ik zoveel trek?",
+  "Is het normaal dat mijn cyclus wisselt?"
+];
+const pick = (arr, seed) => arr[Math.abs(seed) % arr.length];
+const dayNo = () => Math.floor(new Date(today()+"T12:00:00").getTime()/864e5);
+
+function ingebouwdAntwoord(vraag){
+  const t = norm(vraag), p = phaseInfo(), pat = patroonRondVandaag();
+  const klachten = herkenKlachten(vraag);
+  const persoonlijk = s => { const hit = pat.find(x=>x.s===s); return hit ? ` De vorige cycli had je rond deze dag ook ${symWord(s)} (${hit.n} van de ${hit.tot} keer).` : ""; };
+  const fase = p ? ` Je zit nu op cyclusdag ${p.cd}: ${p.naam}.` : "";
+
+  if (/wanneer.*(ongesteld|menstruatie|periode)|volgende (menstruatie|periode)|hoe lang nog/.test(t)){
+    if (!p) return { antwoord:"Dat kan ik nog niet zeggen: ik weet nog niet wanneer je laatste menstruatie begon. Vul hem in bij Mijn data, of geef in je check-in aan wanneer je ongesteld bent.", vervolg:["Hoe lang duurt een normale cyclus?","In welke fase zit ik nu?"] };
+    if (p.key==="laat") return { antwoord:FASE_UITLEG.laat, vervolg:["Waardoor kan mijn menstruatie later zijn?","Is het normaal dat mijn cyclus wisselt?"] };
+    const d = p.dagenTot;
+    return { antwoord:`Als je cyclus net zo lang is als normaal (~${p.L} dagen), word je rond ${nlDate(p.next,{weekday:"long",day:"numeric",month:"long"})} ongesteld${d>0?`, over ongeveer ${d} dag${d===1?"":"en"}`:""}. Reken op ±3 dagen speling: zeker weten kan ik het niet. Met de nachtsensor wordt dit later preciezer.`, vervolg:["Wat kan ik nu al voorbereiden?","Is het normaal dat mijn cyclus wisselt?"] };
+  }
+  if (/welke fase|wat voor fase|in welke|cyclusdag/.test(t))
+    return p ? { antwoord:`Je zit op cyclusdag ${p.cd}: ${p.naam}. ${FASE_UITLEG[p.key]}`, vervolg:["Wat betekent dit voor mijn energie?","Wanneer word ik weer ongesteld?"] }
+             : { antwoord:"Dat weet ik nog niet, want ik ken je laatste menstruatiedatum nog niet. Vul hem in bij Mijn data.", vervolg:["Wat zijn de fases van een cyclus?"] };
+  if (/fases|wat zijn de fase/.test(t))
+    return { antwoord:"Een cyclus heeft grofweg 4 delen: je menstruatie, de fase daarna (energie komt terug), je eisprong (vaak je energiekste dagen) en de fase na je eisprong, waarin je sneller moe wordt en PMS-klachten kunt krijgen.", vervolg:["In welke fase zit ik nu?","Waarom ben ik zo moe voor mijn menstruatie?"] };
+  if (/wisselt|onregelmatig|verschillend|normaal.*cyclus|cyclus.*normaal|hoe lang.*cyclus/.test(t))
+    return { antwoord:`Een cyclus tussen 24 en 38 dagen is normaal, en een paar dagen verschil per keer ook. Stress, ziek zijn, reizen en slecht slapen kunnen hem verschuiven.${p?` Bij jou reken ik nu met ~${p.L} dagen.`:""} Wisselt hij steeds meer dan 7 tot 9 dagen, bespreek het dan met je huisarts.`, vervolg:["Wanneer word ik weer ongesteld?","Waardoor kan mijn menstruatie later zijn?"] };
+  if (/later|te laat|uitgesteld/.test(t) && /menstruatie|ongesteld|periode/.test(t))
+    return { antwoord:"Stress, ziek zijn, veel sporten, minder eten, reizen en slecht slapen kunnen je eisprong uitstellen, en dan komt je menstruatie ook later. Kun je zwanger zijn, doe dan een test. Ben je 3 maanden of langer niet ongesteld, ga dan naar de huisarts.", vervolg:["Is het normaal dat mijn cyclus wisselt?"] };
+  if (/slap|slaap|nacht|wakker/.test(t))
+    return { antwoord:`Voor je menstruatie is je lichaamstemperatuur iets hoger, en daardoor slaap je vaak onrustiger.${fase} Een koele slaapkamer (rond 17 graden), een vaste bedtijd en een uur zonder scherm ervoor helpen. Cafeïne liever niet meer na de lunch.`, vervolg:["Waarom ben ik zo moe voor mijn menstruatie?","Wat helpt als ik overdag moe ben?"] };
+  if (/voorbereid|plannen|planning|werk|deadline|tentamen|presentatie/.test(t))
+    return { antwoord:`Plan je zwaarste taken op je beste dagen en houd de dagen voor en tijdens je menstruatie wat lichter.${p?` Volgens mijn schatting begint je volgende menstruatie rond ${nlDate(p.next)}.`:""} Leg pijnstillers en een kruik alvast klaar, en zeg tegen jezelf dat langzamer werken op die dagen oké is.`, vervolg:["Wanneer word ik weer ongesteld?","Wat helpt als ik overdag moe ben?"] };
+
+  const k = klachten[0] || (/kramp/.test(t) ? "buikpijn" : /energie|vermoeid/.test(t) ? "moe" : null);
+  if (k && KENNIS[k]){
+    const K = KENNIS[k], seed = dayNo();
+    const tips = [pick(K.tips, seed), pick(K.tips, seed+1)].filter((x,i,a)=>a.indexOf(x)===i);
+    return { antwoord:`${K.uit}${persoonlijk(k)}\n\nWat kan helpen: ${tips.map(x=>x.charAt(0).toLowerCase()+x.slice(1)).join(" En ")}\n\n${K.arts}`,
+      vervolg: k==="moe" ? ["Hoe kan ik beter slapen in deze fase?","Wanneer krijg ik weer meer energie?"]
+             : ["Wanneer word ik weer ongesteld?", `Komt ${symWord(k)} vaker voor bij mij?`] };
+  }
+  if (/meer energie|energie terug|wanneer.*energie/.test(t))
+    return { antwoord: p ? `Bij de meeste vrouwen komt de energie terug een paar dagen na het begin van de menstruatie.${p.key==="pms"||p.key==="men" ? ` Voor jou zou dat rond ${nlDate(addDays(p.next, p.key==="men"?-p.L+6:5))} kunnen zijn.` : ""} Hoe dat bij jóu zit, leer ik pas na een paar cycli check-ins.` : "Dat leer ik pas na een paar cycli check-ins. Blijf invullen, dan kan ik het steeds beter zeggen.", vervolg:["In welke fase zit ik nu?","Wat helpt als ik overdag moe ben?"] };
+  if (/vaker voor|patroon|elke keer/.test(t)){
+    const r = recenteKlachten(90);
+    return { antwoord: r.length ? `In je check-ins kwam dit het vaakst voor: ${r.slice(0,3).map(([s,n])=>`${symWord(s)} (${n}x)`).join(", ")}.${pat.length?` Rond deze cyclusdag had je eerder ${pat.map(x=>symWord(x.s)).join(" en ")}.`:" Een vast patroon per cyclusdag zie ik nog niet: daarvoor heb ik een paar volledige cycli nodig."}` : "Ik heb nog te weinig check-ins om een patroon te zien. Na een paar weken invullen kan ik dit beter zeggen.", vervolg:["In welke fase zit ik nu?"] };
+  }
+  if (/^ *(hoi|hey|hallo|hi|goedemorgen|goedemiddag|goedenavond|yo) *$/.test(t))
+    return { antwoord:`Hoi! Fijn dat je er bent. Hoe voel je je vandaag?${fase}`, vervolg:["Ik ben moe","In welke fase zit ik nu?","Wat helpt tegen krampen?"] };
+  if (/dank|thanks|top|lief/.test(t))
+    return { antwoord:"Graag gedaan! 💛 Ik ben er als je nog iets wilt vragen.", vervolg:[] };
+  return { antwoord:`Daar heb ik in deze versie nog geen goed antwoord op, sorry. Ik kan je wel helpen met vragen over je cyclus, energie, klachten zoals krampen of hoofdpijn, en werk plannen.${fase}`, vervolg: VAAK_GESTELD.slice(0,3) };
+}
+
+/* tip van de dag voor op het startscherm (mini-mascotte) */
+function tipVanDeDag(){
+  const p = phaseInfo(), pat = patroonRondVandaag(), seed = dayNo();
+  if (p && pat.length){
+    const s = pat[0].s;
+    return `Vorige cycli had je rond deze dag ${symWord(s)}. ${pick(KENNIS[s]?.tips || ["Doe vandaag rustig aan."], seed)}`;
+  }
+  if (!p) return "Vertel me wanneer je laatste menstruatie begon, dan kan ik je tips geven die bij jouw cyclus passen.";
+  if (p.key==="pms" && p.dagenTot >= 0 && p.dagenTot <= 3) return `Je menstruatie komt er waarschijnlijk aan, over ±${p.dagenTot||1} dag${p.dagenTot===1?"":"en"}. Leg alvast een kruik en verband klaar.`;
+  const T = {
+    men:["Rust is ook iets doen. Plan vandaag wat minder en neem een kruik mee naar je bureau.","Op de eerste dagen van je menstruatie mag het tempo omlaag. Werk in korte blokjes."],
+    foll:["Je energie komt meestal terug in deze fase. Goed moment voor een moeilijke taak.","Fijne fase om iets nieuws te beginnen of je planning bij te werken."],
+    ovu:["Rond je eisprong voelen veel vrouwen zich het energiekst. Gebruik het voor je lastigste werk.","Goed moment voor een presentatie of een lastig gesprek."],
+    lut:["Je kunt nu sneller moe worden. Plan korte pauzes in, ook als je ze nog niet nodig lijkt te hebben.","Meer trek dan normaal? Dat is je lichaam. Eet regelmatig, dan heb je minder pieken."],
+    pms:["Laatste dagen voor je menstruatie: wees mild voor jezelf als het wat trager gaat.","Kijk vanavond even welke taken van morgen echt moeten. De rest kan schuiven."],
+    laat:["Je menstruatie is later dan verwacht. Stress en slecht slapen kunnen dat doen. Tik op mij als je erover wilt praten."]
+  };
+  return pick(T[p.key], seed);
+}
+
+/* =====================================================================
    STATE + ROUTER
    ===================================================================== */
-const S = { user:null, profile:null, list:[], tab:"home" };
+const S = { user:null, profile:null, list:[], slogs:[], tab:"home" };
 async function loadData(){
   S.profile = await db.getProfile(S.user.id);
   S.list = await db.checkins(S.user.id);
+  try { S.slogs = await db.symptomLogs(S.user.id); } catch { S.slogs = []; }
 }
 function setTabs(show){
   $tabs.classList.toggle("hidden", !show);
@@ -330,6 +631,7 @@ async function route(){
     await loadData();
   }catch(e){ return viewError(e); }
   if (!S.profile) return viewOnboarding();
+  if (S.tab === "chat") return viewChat();
   if (S.tab === "history") return viewHistory();
   if (S.tab === "mydata") return viewMyData();
   return viewHome();
@@ -381,6 +683,7 @@ function viewConsent(){
       <ul class="consent-list">
         <li><b>Wat:</b> elke dag een korte check-in: energie, stemming, slaap, menstruatie, klachten, werk en (als je wilt) een notitie.</li>
         <li><b>Later, als je een Apple Watch leent:</b> ook hartslag, temperatuur tijdens je slaap en slaapgegevens. Daar vraag ik je dan eerst apart om.</li>
+        <li><b>Chat met Luna:</b> als je Luna iets vraagt, gaan je vraag en een korte samenvatting (cyclusdag, energie en klachten van de laatste dagen; geen naam, geen notities) naar een AI-dienst (Anthropic) om een antwoord te maken. Die bewaart het niet om zichzelf te trainen. Je chat wordt opgeslagen zodat je hem terugziet.</li>
         <li><b>Waarvoor:</b> alleen om patronen te onderzoeken en het ontwerp van de app te verbeteren. In mijn verslag staat nooit je naam.</li>
         <li><b>Wie ziet het:</b> jij, en de onderzoeker (Chloë) voor dit project. Nooit je werkgever, school of anderen.</li>
         <li><b>Opslag:</b> beveiligd op servers in de EU. Na afloop van het project wordt alles verwijderd.</li>
@@ -447,6 +750,9 @@ function viewHome(){
     ${done ? `<button class="btn secondary" id="edit">Check-in van vandaag aanpassen</button>`
            : `<button class="btn accent" id="go">Start check-in</button>`}
     ${missedY ? `<button class="btn secondary" id="goY" style="margin-top:10px">Gisteren vergeten? Vul hem alsnog in</button>` : ""}
+    <button class="card tipcard" id="tip"><span class="av">${mascotSVG(70)}</span>
+      <span class="t"><span class="lab">Luna's tip</span><span style="display:block">${esc(tipVanDeDag())}</span>
+      <span class="go">💬 Tik om met me te praten</span></span></button>
     <div class="card">
       <div class="stat"><span>Cyclusdag</span><b>${cd ? cd : `<span class="muted small">nog onbekend</span>`}</b></div>
       <div class="stat"><span>Check-ins op rij</span><b>${streak}</b></div>
@@ -457,6 +763,7 @@ function viewHome(){
   document.getElementById("go")?.addEventListener("click", () => viewCheckin(t));
   document.getElementById("edit")?.addEventListener("click", () => viewCheckin(t, done));
   document.getElementById("goY")?.addEventListener("click", () => viewCheckin(y));
+  document.getElementById("tip").onclick = () => { S.tab = "chat"; route(); };
 }
 function summaryCard(c){
   const mood = MOODS.find(m=>m.v===c.mood), sleep = SLEEP.find(m=>m.v===c.sleep_quality);
@@ -487,6 +794,8 @@ function viewCheckin(date, existing=null){
   r.notes = { ...(r.notes || {}) };
   r.skipped = [...(r.skipped || [])];
   r.symptoms = r.symptoms || [];
+  const fromChat = S.slogs.filter(x => x.date === date).map(x => x.symptom).filter(v => !r.symptoms.includes(v));
+  r.symptoms = [...r.symptoms, ...fromChat];
   if (r.energy == null) r.energy = 50;
   const unskip = s => { r.skipped = r.skipped.filter(x => x !== s); };
 
@@ -541,7 +850,7 @@ function viewCheckin(date, existing=null){
         break;
       case "symptoms":
         q = `Had je ${dayWord} klachten? Kies alles wat past.`;
-        body = `<div class="chips">${SYMPTOMS.map(([v,l])=>`<button class="chip ${r.symptoms.includes(v)?"sel":""}" data-s="${v}">${l}</button>`).join("")}
+        body = `${fromChat.length ? `<p class="small muted" style="margin:0 0 8px">💬 Wat je aan Luna vertelde staat al aangevinkt.</p>` : ""}<div class="chips">${SYMPTOMS.map(([v,l])=>`<button class="chip ${r.symptoms.includes(v)?"sel":""}" data-s="${v}">${l}</button>`).join("")}
           <button class="chip ${r.symptoms.length===0?"sel":""}" data-s="__none">🌿 Geen klachten</button></div>`;
         break;
       case "work":
@@ -772,6 +1081,93 @@ function viewMessageTest(date){
   render();
 }
 
+/* ---------- 5c. Chat met Luna ---------- */
+async function viewChat(){
+  setTabs(true);
+  let msgs = [];
+  try { msgs = await db.chat(S.user.id); } catch(e){ msgs = []; }
+  const ui = { busy:false, sugs:null, confirm:null, showFaq: msgs.length === 0 };
+
+  const hello = () => {
+    const p = phaseInfo();
+    return `Hoi${S.profile?.display_name?` ${S.profile.display_name}`:""}! Vraag me alles over je cyclus, energie of klachten. Vertel je dat je ergens last van hebt, dan houd ik het voor je bij.${p?` Je zit nu op cyclusdag ${p.cd}.`:""}`;
+  };
+  function bubble(m){
+    if (m.role === "user") return `<div class="msg me">${esc(m.content)}</div>`;
+    return `<div class="lrow"><span class="av">${mascotSVG(70)}</span><div class="msg luna ${m.safe?"safe":""}">${esc(m.content)}${m.source==="ingebouwd"&&!DEMO?`<span class="src">ingebouwd antwoord</span>`:""}</div></div>`;
+  }
+  function render(){
+    const faq = `<div class="faq"><p class="small muted" style="margin:0 0 6px;font-weight:650">Vaak gesteld</p>
+      <div class="chips">${VAAK_GESTELD.map(q=>`<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div></div>`;
+    $app.innerHTML = `${demoBanner()}
+      <div class="chathead"><span class="av">${mascotSVG(75)}</span><div><b style="font-size:20px">${MASCOT_NAME}</b>
+        <div class="small muted">Geen arts · geeft geen diagnose</div></div>
+        <button class="link small" id="faqb" style="margin-left:auto">${ui.showFaq?"Verberg vragen":"Vaak gesteld"}</button></div>
+      <div class="msgs">
+        ${bubble({role:"luna", content:hello()})}
+        ${ui.showFaq ? faq : ""}
+        ${msgs.map(bubble).join("")}
+        ${ui.confirm ? `<div class="confirm">Zal ik <b>${ui.confirm.map(s=>esc(symLabel(s))).join(", ")}</b> toevoegen aan vandaag? Dan hoef je het straks niet meer in te vullen.
+          <div class="row"><button class="btn" id="cyes">Ja, toevoegen</button><button class="btn secondary" id="cno">Nee</button></div></div>` : ""}
+        ${ui.busy ? `<div class="lrow"><span class="av">${mascotSVG(55)}</span><div class="msg luna"><span class="typing"><i></i><i></i><i></i></span></div></div>` : ""}
+        ${!ui.busy && ui.sugs?.length ? `<div class="sugs">${ui.sugs.map(q=>`<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>` : ""}
+      </div>
+      <div class="chatpad"></div>
+      <div class="composer"><div class="inner">
+        <textarea id="inp" rows="1" maxlength="600" placeholder="Vraag of vertel Luna iets…"></textarea>
+        <button class="send" id="send" aria-label="Versturen" disabled>↑</button></div></div>`;
+    const inp = document.getElementById("inp"), send = document.getElementById("send");
+    inp.oninput = () => { send.disabled = ui.busy || !inp.value.trim(); inp.style.height="auto"; inp.style.height=Math.min(120,inp.scrollHeight)+"px"; };
+    inp.onkeydown = e => { if (e.key==="Enter" && !e.shiftKey){ e.preventDefault(); if (!send.disabled) ask(inp.value); } };
+    send.onclick = () => ask(inp.value);
+    $app.querySelectorAll("[data-q]").forEach(b => b.onclick = () => ask(b.dataset.q));
+    document.getElementById("faqb").onclick = () => { ui.showFaq = !ui.showFaq; render(); };
+    document.getElementById("cyes")?.addEventListener("click", addConfirmed);
+    document.getElementById("cno")?.addEventListener("click", () => { ui.confirm = null; render(); });
+    window.scrollTo(0, document.body.scrollHeight);
+  }
+  async function addConfirmed(){
+    const list = ui.confirm, t = today(); ui.confirm = null;
+    try{
+      await db.addSymptoms(S.user.id, t, list);
+      const c = S.list.find(x => x.date === t);
+      if (c){ const merged = [...new Set([...(c.symptoms||[]), ...list])];
+        const { user_id, created_at, updated_at, id, ...rest } = c;
+        await db.saveCheckin(S.user.id, { ...rest, symptoms: merged }); }
+      await loadData();
+      msgs.push({ role:"luna", content:`Staat erin! ${c ? "Ik heb het aan je check-in van vandaag toegevoegd." : "Bij je check-in van vandaag staat het al aangevinkt."}`, source:"ingebouwd" });
+    }catch(e){ toast("Toevoegen mislukt: "+e.message); }
+    render();
+  }
+  async function ask(raw){
+    const vraag = String(raw||"").trim().slice(0,600);
+    if (!vraag || ui.busy) return;
+    ui.busy = true; ui.sugs = null; ui.confirm = null; ui.showFaq = false;
+    const me = { role:"user", content:vraag };
+    msgs.push(me); render();
+    db.saveChat(S.user.id, { role:"user", content:vraag, symptoms:[] }).catch(()=>{});
+
+    let out, source = "ingebouwd", safe = false;
+    const nood = veiligheid(vraag);
+    if (nood){ out = { antwoord:nood.antwoord, klachten:[], vervolgvragen:[] }; safe = true; }
+    else {
+      const ai = await db.askAI({ vraag, context:chatContext(),
+        geschiedenis: msgs.slice(-9,-1).map(m => ({ role:m.role, content:m.content })) });
+      if (ai){ out = ai; source = "ai"; }
+      else { const r = ingebouwdAntwoord(vraag); out = { antwoord:r.antwoord, klachten: overNu(vraag) ? herkenKlachten(vraag) : [], vervolgvragen:r.vervolg }; }
+    }
+    // klachten: AI + eigen herkenning (alleen als het over nu gaat), minus wat vandaag al bekend is
+    const t = today(), al = new Set([...(S.list.find(c=>c.date===t)?.symptoms||[]), ...S.slogs.filter(x=>x.date===t).map(x=>x.symptom)]);
+    const nieuw = [...new Set([...(out.klachten||[]), ...(overNu(vraag) && !safe ? herkenKlachten(vraag) : [])])].filter(s => SYMPTOMS.some(x=>x[0]===s) && !al.has(s));
+    const luna = { role:"luna", content:out.antwoord, source, safe, symptoms:nieuw };
+    msgs.push(luna);
+    db.saveChat(S.user.id, { role:"luna", content:out.antwoord, source, symptoms:nieuw }).catch(()=>{});
+    ui.busy = false; ui.sugs = out.vervolgvragen || []; ui.confirm = nieuw.length ? nieuw : null;
+    render();
+  }
+  render();
+}
+
 /* ---------- 6. Geschiedenis ---------- */
 function viewHistory(){
   setTabs(true);
@@ -822,6 +1218,7 @@ function viewMyData(){
         <li>Je dagelijkse check-ins: energie, stemming, slaap, menstruatie, klachten, werk en alles wat je zelf typt</li>
         <li>Welke vragen je overslaat (zodat de vragen beter kunnen worden)</li>
         <li>Welke berichtstijl je fijn vindt in de berichtentest</li>
+        <li>Je chat met Luna, en klachten die je via de chat hebt toegevoegd</li>
         <li>Hoe lang het invullen duurde (om de app sneller te maken)</li>
         <li>Later, als je dat wilt: hartslag en temperatuur van de Apple Watch</li>
       </ul>
@@ -836,7 +1233,7 @@ function viewMyData(){
       <div class="row"><button class="btn secondary" id="csv">CSV (Excel)</button><button class="btn secondary" id="json">JSON (alles)</button></div>
     </div>
     <div class="card"><b>Stoppen</b>
-      <p class="small muted">Dit verwijdert al je check-ins en je profiel en trekt je toestemming in. Dit kan niet ongedaan worden gemaakt. Wil je ook je account laten verwijderen, laat het Chloë weten.</p>
+      <p class="small muted">Dit verwijdert al je check-ins, je chat en je profiel en trekt je toestemming in. Dit kan niet ongedaan worden gemaakt. Wil je ook je account laten verwijderen, laat het Chloë weten.</p>
       <button class="btn danger" id="del">Toestemming intrekken en alles verwijderen</button>
     </div>
     <button class="btn secondary" id="out">Uitloggen</button>

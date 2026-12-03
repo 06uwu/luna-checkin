@@ -1,0 +1,85 @@
+// Luna-chat: beantwoordt vragen in de app met AI (Anthropic Claude).
+// - Alleen ingelogde gebruikers (verify_jwt = true): de platform-check controleert de login.
+// - De app stuurt zelf een korte samenvatting mee (cyclusdag, fase, recente klachten/energie).
+//   Geen naam, geen dagboektekst.
+// - Zonder geheime sleutel ANTHROPIC_API_KEY antwoordt de functie {geen_ai:true}
+//   en gebruikt de app haar ingebouwde antwoorden.
+
+const KLACHTEN = ["hoofdpijn","buikpijn","moe","rugpijn","misselijk","opgeblazen","gevoelige_borsten",
+  "concentratie","prikkelbaar","somber","onrustig","huid","trek"];
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+
+const SYSTEEM = `Je bent Luna, een klein, warm maskottetje in een cyclus-app voor jonge vrouwen (ca. 18-30) die snel moe worden tijdens computerwerk.
+Je praat Nederlands, informeel (je/jij), als een slimme vriendin: eerlijk maar zacht. Nooit verbloemen ("morgen wordt vast fijn!") als de data iets anders zegt, en nooit bot.
+
+Regels:
+- Kort: 2 tot 5 zinnen. Geen opsommingen met meer dan 3 punten. Hooguit 1 emoji, en geen emoji bij zware onderwerpen.
+- Je bent geen arts en stelt geen diagnose. Zeg eerlijk als je iets niet zeker weet ("dat kan ik uit je gegevens niet halen").
+- Gebruik de meegestuurde gegevens van de gebruiker als dat helpt ("de vorige keer rond deze dag had je ook…"), maar verzin geen gegevens.
+- Praktische tips over rust, pauzes, slaap, eten, warmte, beweging en werk plannen mogen. Geen doseringen van medicijnen; verwijs daarvoor naar de bijsluiter of apotheek.
+- Verwijs naar de huisarts bij: heel veel bloedverlies (elk uur verband/tampon vol), pijn die met gewone pijnstillers niet weggaat of je dagelijks leven stillegt, bloeden tussen menstruaties door, 3 maanden of langer niet ongesteld (zonder verklaring), mogelijke zwangerschap, of klachten die erger worden.
+- Bij acute nood (flauwvallen, heel hevige plotselinge buikpijn, koorts met pijn): zeg dat ze 112 moet bellen of de huisartsenpost.
+- Bij gedachten aan zelfdoding of zelfbeschadiging: reageer warm, zonder te oordelen, en noem 113 Zelfmoordpreventie (bel 113 of 0800-0113, of chat via 113.nl). Geef dan geen andere tips.
+- Vragen die niets met gezondheid, cyclus, energie of werk te maken hebben: beantwoord kort en vriendelijk en stuur terug naar waar je mee kunt helpen.
+
+Antwoord ALLEEN met geldige JSON, zonder tekst eromheen, in deze vorm:
+{"antwoord": "...", "klachten": [...], "vervolgvragen": ["...", "..."]}
+- "klachten": klachten die de gebruiker in haar LAATSTE bericht noemt als iets wat ze NU (vandaag) heeft. Alleen uit deze lijst: ${KLACHTEN.join(", ")}. Leeg als ze alleen een algemene vraag stelt.
+- "vervolgvragen": 2 of 3 korte vragen (max 8 woorden) die de gebruiker jou hierna zou kunnen stellen, in haar woorden (ik-vorm).`;
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return json({ fout: "alleen POST" }, 405);
+
+  const sleutel = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!sleutel) return json({ geen_ai: true });
+
+  let body: any;
+  try { body = await req.json(); } catch { return json({ fout: "ongeldige invoer" }, 400); }
+  const vraag = String(body?.vraag ?? "").slice(0, 600).trim();
+  if (!vraag) return json({ fout: "lege vraag" }, 400);
+  const context = String(body?.context ?? "").slice(0, 1500);
+  const eerder = Array.isArray(body?.geschiedenis) ? body.geschiedenis.slice(-8) : [];
+
+  const messages: { role: "user" | "assistant"; content: string }[] = [];
+  for (const m of eerder) {
+    const role = m?.role === "luna" ? "assistant" : "user";
+    const content = String(m?.content ?? "").slice(0, 800);
+    if (!content) continue;
+    if (messages.length && messages[messages.length - 1].role === role) messages[messages.length - 1].content += "\n" + content;
+    else messages.push({ role, content });
+  }
+  while (messages.length && messages[0].role !== "user") messages.shift();
+  const laatste = `Gegevens uit de app (alleen ter context):\n${context || "geen"}\n\nBericht van de gebruiker:\n${vraag}`;
+  if (messages.length && messages[messages.length - 1].role === "user") messages[messages.length - 1].content += "\n\n" + laatste;
+  else messages.push({ role: "user", content: laatste });
+
+  let r: Response;
+  try {
+    r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": sleutel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: Deno.env.get("LUNA_MODEL") || "claude-haiku-5-5", max_tokens: 500, system: SYSTEEM, messages }),
+    });
+  } catch (_e) { return json({ geen_ai: true, reden: "AI niet bereikbaar" }); }
+  if (!r.ok) return json({ geen_ai: true, reden: `AI gaf fout ${r.status}` });
+
+  const data = await r.json();
+  const tekst: string = (data?.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("").trim();
+  let uit: any = null;
+  try { uit = JSON.parse(tekst.slice(tekst.indexOf("{"), tekst.lastIndexOf("}") + 1)); } catch { uit = null; }
+  if (!uit || typeof uit.antwoord !== "string") uit = { antwoord: tekst || "Sorry, daar heb ik even geen antwoord op.", klachten: [], vervolgvragen: [] };
+
+  return json({
+    antwoord: String(uit.antwoord).slice(0, 1500),
+    klachten: (Array.isArray(uit.klachten) ? uit.klachten : []).filter((k: string) => KLACHTEN.includes(k)),
+    vervolgvragen: (Array.isArray(uit.vervolgvragen) ? uit.vervolgvragen : []).map(String).slice(0, 3),
+  });
+});
