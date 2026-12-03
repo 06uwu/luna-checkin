@@ -99,3 +99,29 @@ end $$;
 -- Niet-ingelogde bezoekers krijgen nergens toegang
 revoke all on public.profiles, public.consents, public.checkins, public.wearable_data from anon;
 grant select, insert, update, delete on public.profiles, public.consents, public.checkins, public.wearable_data to authenticated;
+
+-- 5. Berichtentest (feedback Robin): zelfde voorspelling in 4 tonen ----------
+create table if not exists public.message_ratings (
+  id               bigint generated always as identity primary key,
+  user_id          uuid not null references auth.users(id) on delete cascade,
+  checkin_date     date not null,
+  scenario         text not null,
+  shown_order      text[] not null,          -- volgorde waarin de 4 tonen getoond werden
+  favorite_tone    text,                     -- eerlijk_direct | eerlijk_zacht | luchtig | positief_gedraaid
+  least_tone       text,                     -- idem, of 'geen'
+  reason           text,
+  duration_seconds int,
+  created_at       timestamptz not null default now(),
+  unique (user_id, checkin_date)
+);
+alter table public.message_ratings enable row level security;
+drop policy if exists "eigen data lezen" on public.message_ratings;
+drop policy if exists "eigen data toevoegen" on public.message_ratings;
+drop policy if exists "eigen data wijzigen" on public.message_ratings;
+drop policy if exists "eigen data verwijderen" on public.message_ratings;
+create policy "eigen data lezen" on public.message_ratings for select to authenticated using ((select auth.uid()) = user_id);
+create policy "eigen data toevoegen" on public.message_ratings for insert to authenticated with check ((select auth.uid()) = user_id);
+create policy "eigen data wijzigen" on public.message_ratings for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+create policy "eigen data verwijderen" on public.message_ratings for delete to authenticated using ((select auth.uid()) = user_id);
+revoke all on public.message_ratings from anon;
+grant select, insert, update, delete on public.message_ratings to authenticated;

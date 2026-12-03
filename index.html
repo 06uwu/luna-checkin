@@ -226,19 +226,30 @@ const db = {
     const { error } = await sb.from("checkins").upsert({ ...row, user_id:uid }, { onConflict:"user_id,date" });
     if (error) throw error;
   },
+  async hasRating(uid, date){
+    if (DEMO) return LS.get("ratings", []).some(r => r.checkin_date === date);
+    const { data, error } = await sb.from("message_ratings").select("id").eq("user_id", uid).eq("checkin_date", date).limit(1);
+    if (error) throw error; return data.length > 0;
+  },
+  async saveRating(uid, row){
+    if (DEMO){ const all = LS.get("ratings", []).filter(r => r.checkin_date !== row.checkin_date); all.push(row); LS.set("ratings", all); return; }
+    const { error } = await sb.from("message_ratings").upsert({ ...row, user_id:uid }, { onConflict:"user_id,checkin_date" });
+    if (error) throw error;
+  },
   async exportAll(uid){
-    if (DEMO) return { profile:LS.get("profile",null), consent:LS.get("consent",null), checkins:LS.get("checkins",[]), wearable_data:[] };
-    const [p,c,ch,w] = await Promise.all([
+    if (DEMO) return { profile:LS.get("profile",null), consent:LS.get("consent",null), checkins:LS.get("checkins",[]), message_ratings:LS.get("ratings",[]), wearable_data:[] };
+    const [p,c,ch,w,mr] = await Promise.all([
       sb.from("profiles").select("*").eq("user_id",uid),
       sb.from("consents").select("*").eq("user_id",uid),
       sb.from("checkins").select("*").eq("user_id",uid).order("date"),
-      sb.from("wearable_data").select("*").eq("user_id",uid).order("measured_at") ]);
-    for (const r of [p,c,ch,w]) if (r.error) throw r.error;
-    return { profile:p.data[0]??null, consents:c.data, checkins:ch.data, wearable_data:w.data };
+      sb.from("wearable_data").select("*").eq("user_id",uid).order("measured_at"),
+      sb.from("message_ratings").select("*").eq("user_id",uid).order("checkin_date") ]);
+    for (const r of [p,c,ch,w,mr]) if (r.error) throw r.error;
+    return { profile:p.data[0]??null, consents:c.data, checkins:ch.data, message_ratings:mr.data, wearable_data:w.data };
   },
   async deleteAll(uid){
-    if (DEMO){ ["profile","consent","checkins","demo_user"].forEach(k=>LS.set(k,null)); return; }
-    for (const t of ["checkins","wearable_data","profiles"]){
+    if (DEMO){ ["profile","consent","checkins","ratings","demo_user"].forEach(k=>LS.set(k,null)); return; }
+    for (const t of ["checkins","message_ratings","wearable_data","profiles"]){
       const { error } = await sb.from(t).delete().eq("user_id", uid); if (error) throw error;
     }
     const { error } = await sb.from("consents").update({ withdrawn_at:new Date().toISOString() }).eq("user_id", uid);
@@ -644,10 +655,117 @@ function viewCheckin(date, existing=null){
         : row.energy < 35
         ? "Dankjewel. Klinkt als een zware dag. Moe zijn is oké, rust is ook iets doen. 💛"
         : row.energy > 70 ? "Dankjewel! Fijn dat je zoveel energie had. ✨" : "Dankjewel, staat erin! Tot morgen. 🌙";
-      $app.innerHTML = `${demoBanner()}${mascot(msg, row.energy ?? 60)}<button class="btn" id="home">Klaar</button>`;
+      let showTest = false;
+      try { showTest = !(await db.hasRating(S.user.id, date)); } catch(e) { showTest = false; }
+      $app.innerHTML = `${demoBanner()}${mascot(msg, row.energy ?? 60)}
+        ${showTest ? `<div class="card"><b>💬 Help Luna praten</b>
+          <p class="small muted" style="margin-top:6px">Luna moet straks soms vertellen dat er een zware dag aankomt. Hoe wil jij dat horen? Je ziet 4 versies van hetzelfde bericht en kiest welke je het fijnst vindt. Kost ±30 seconden.</p>
+          <button class="btn accent" id="rate" style="margin-top:10px">Doe mee</button></div>` : ""}
+        <button class="btn ${showTest ? "secondary" : ""}" id="home">${showTest ? "Niet nu" : "Klaar"}</button>`;
       document.getElementById("home").onclick = () => { S.tab="home"; route(); };
+      document.getElementById("rate")?.addEventListener("click", () => viewMessageTest(date));
     }catch(e){ nb.disabled=false; nb.textContent="Opslaan"; toast("Opslaan mislukt: "+e.message); }
   }
+  render();
+}
+
+/* ---------- 5b. Berichtentest: zelfde voorspelling in 4 tonen ----------
+   Onderzoeksvraag (feedback Robin): eerlijk zijn of geruststellen als er een rotdag aankomt?
+   Tonen (worden NIET getoond aan de gebruiker, volgorde is willekeurig):
+   eerlijk_direct · eerlijk_zacht · luchtig (slang + emoji) · positief_gedraaid (verbloemt)  */
+const SCENARIOS = [
+  { id:"hoofdpijn_morgen", ctx:"Stel: Luna ziet in je data dat je rond deze cyclusdag vaak hoofdpijn hebt. Ze wil je een dag van tevoren waarschuwen.",
+    v:{ eerlijk_direct:"Morgen heb je waarschijnlijk hoofdpijn. Dat zag ik de vorige 2 cycli ook rond deze dag. Plan geen zware taken in de middag en neem water en een pijnstiller mee.",
+        eerlijk_zacht:"Even een seintje: de vorige keren had je rond deze dag hoofdpijn, dus morgen misschien ook. Zeker weten doe ik het niet. Zal ik je agenda wat lichter maken?",
+        luchtig:"Heads up bestie 🫶 morgen lowkey hoofdpijn-dag volgens je patroon 🤕 water klaarzetten, rustig aan doen, jij kan dit 💪",
+        positief_gedraaid:"Morgen wordt vast een fijne dag! ☀️ Misschien handig om wat water bij je te houden, maar maak je geen zorgen." } },
+  { id:"weinig_energie_drukke_dag", ctx:"Stel: je hebt morgen een volle agenda, en Luna verwacht dat je energie laag is (late cyclusfase, slecht geslapen).",
+    v:{ eerlijk_direct:"Morgen verwacht ik dat je weinig energie hebt, en je agenda zit vol. Kies vanavond welke 2 dingen echt moeten. De rest kan naar later.",
+        eerlijk_zacht:"Morgen kan een zwaardere dag worden: je zit in de laatste dagen van je cyclus en je sliep minder goed. Wil je dat ik met je meekijk wat kan schuiven?",
+        luchtig:"Morgen = low battery vibes 🪫 + volle agenda 😵‍💫 zullen we samen kijken wat kan schuiven? no stress 🌙",
+        positief_gedraaid:"Morgen heb je een productieve dag gepland, goed bezig! ✨ Je kunt het helemaal aan." } },
+  { id:"menstruatie_over_2_dagen", ctx:"Stel: Luna voorspelt dat je over ongeveer 2 dagen ongesteld wordt, en vorige keer had je toen buikpijn.",
+    v:{ eerlijk_direct:"Je wordt waarschijnlijk over 2 dagen ongesteld (±2 dagen). Vorige keer had je de eerste dag buikpijn. Leg verband en pijnstillers alvast klaar.",
+        eerlijk_zacht:"Je menstruatie komt er waarschijnlijk aan, over een dag of 2. Vorige keer was de eerste dag pittig, dus misschien fijn om dan iets minder te plannen. 💛",
+        luchtig:"Period incoming in ±2 dagen 🩸👀 kruik + chocola alvast scouten? 🍫 je kent het",
+        positief_gedraaid:"Over een paar dagen begint een nieuwe cyclus, een mooi nieuw begin! 🌸" } },
+  { id:"energie_week_laag", ctx:"Stel: Luna ziet dat je energie deze hele week lager was dan normaal, ook buiten je menstruatie om.",
+    v:{ eerlijk_direct:"Je energie was deze week gemiddeld lager dan normaal, en dat komt niet door je cyclus. Ook je slaap was korter. Misschien is het iets om op te letten.",
+        eerlijk_zacht:"Ik zie dat je deze week minder energie had dan normaal. Dat hoeft niets te betekenen, maar hoe gaat het eigenlijk met je? Wil je er iets over kwijt?",
+        luchtig:"Ey, deze week was je batterij echt op 🪫😮‍💨 alles oké met je? ik ben er 🫶",
+        positief_gedraaid:"Je hebt deze week elke dag ingevuld, wat goed! 🎉 Volgende week wordt vast nog beter." } },
+  { id:"pauze_tijdens_werk", ctx:"Stel: je zit al 2 uur achter je laptop, gaf vanochtend weinig energie aan en je hartslag is in rust hoger dan normaal.",
+    v:{ eerlijk_direct:"Je werkt al 2 uur en je gaf vanochtend weinig energie aan. Neem nu 10 minuten pauze. Ik onthoud waar je was.",
+        eerlijk_zacht:"Je bent al een tijdje bezig en vanochtend voelde je je al wat moe. Zou een korte pauze fijn zijn? Ik onthoud waar je gebleven was.",
+        luchtig:"2 uur grinden 👏 maar je batterij was al laag vanochtend 🪫 even 10 min chillen? ik hou je plekje vast 📌",
+        positief_gedraaid:"Je bent zo goed bezig! 💪 Nog even doorzetten, je kunt het!" } },
+];
+const TONES = ["eerlijk_direct","eerlijk_zacht","luchtig","positief_gedraaid"];
+const scenarioFor = date => SCENARIOS[(Math.floor(new Date(date+"T12:00:00").getTime()/864e5)) % SCENARIOS.length];
+
+function viewMessageTest(date){
+  setTabs(false);
+  const t0 = Date.now();
+  const sc = scenarioFor(date);
+  const order = [...TONES].sort(() => Math.random() - 0.5);
+  const letters = ["A","B","C","D"];
+  const st = { fav:null, least:null, reason:"", step:1 };
+
+  function cards(sel, disabledTone){
+    return order.map((tone, i) => {
+      const off = disabledTone === tone;
+      return `<button class="choice ${sel===tone?"sel":""}" data-t="${tone}" ${off?"disabled":""}
+        style="text-align:left;display:flex;gap:12px;align-items:flex-start;font-weight:500;${off?"opacity:.45;cursor:default":""}">
+        <span style="font-weight:700;min-width:18px">${letters[i]}</span>
+        <span>${off?`<span class="small" style="display:block;font-weight:700">★ jouw favoriet</span>`:""}${esc(sc.v[tone])}</span></button>`;
+    }).join("");
+  }
+  function render(){
+    let q, body, canNext, nextLabel = "Volgende";
+    if (st.step === 1){
+      q = "Welk bericht zou je het liefst van mij krijgen?";
+      body = `<p class="small muted" style="margin:0 0 10px">${esc(sc.ctx)}</p><div class="choices">${cards(st.fav)}</div>`;
+      canNext = !!st.fav;
+    } else if (st.step === 2){
+      q = "En welke zou je juist NIET willen krijgen?";
+      body = `<div class="choices">${cards(st.least, st.fav)}</div>
+        <button class="chip ${st.least==="geen"?"sel":""}" id="none" style="margin-top:10px">Ze zijn allemaal oké</button>`;
+      canNext = !!st.least;
+    } else {
+      q = "Wil je vertellen waarom?";
+      body = `<textarea id="why" placeholder="Bijvoorbeeld: te zweverig, te bot, voelt nep, juist fijn dat het eerlijk is…">${esc(st.reason)}</textarea>
+        <p class="small muted">Mag ook leeg blijven.</p>`;
+      canNext = true; nextLabel = "Opslaan";
+    }
+    $app.innerHTML = `${demoBanner()}
+      <div class="row" style="align-items:center"><button class="link" id="cancel" style="flex:none">✕ Stoppen</button>
+        <span class="small muted" style="text-align:right">Berichtentest ${st.step}/3</span></div>
+      ${mascot(q, 65)}
+      <div class="card">${body}</div>
+      <div class="stepnav">${st.step>1?`<button class="btn secondary" id="back">Terug</button>`:""}
+        <button class="btn ${st.step===3?"accent":""}" id="next" ${canNext?"":"disabled"}>${nextLabel}</button></div>`;
+    document.getElementById("cancel").onclick = () => { S.tab="home"; route(); };
+    document.getElementById("back")?.addEventListener("click", () => { saveWhy(); st.step--; render(); });
+    $app.querySelectorAll(".choice[data-t]").forEach(b => b.onclick = () => {
+      if (b.disabled) return;
+      if (st.step === 1) st.fav = b.dataset.t; else st.least = b.dataset.t;
+      render();
+    });
+    document.getElementById("none")?.addEventListener("click", () => { st.least = "geen"; render(); });
+    document.getElementById("next").onclick = async () => {
+      saveWhy();
+      if (st.step < 3){ if (st.step === 1 && st.least === st.fav) st.least = null; st.step++; return render(); }
+      const nb = document.getElementById("next"); nb.disabled = true; nb.textContent = "Opslaan…";
+      try{
+        await db.saveRating(S.user.id, { checkin_date:date, scenario:sc.id, shown_order:order,
+          favorite_tone:st.fav, least_tone:st.least, reason:st.reason.trim() || null,
+          duration_seconds:Math.round((Date.now()-t0)/1000) });
+        $app.innerHTML = `${demoBanner()}${mascot("Dankjewel! Zo leer ik hoe ik met jou moet praten. 💛", 80)}<button class="btn" id="home">Klaar</button>`;
+        document.getElementById("home").onclick = () => { S.tab="home"; route(); };
+      }catch(e){ nb.disabled=false; nb.textContent="Opslaan"; toast("Opslaan mislukt: "+e.message); }
+    };
+  }
+  function saveWhy(){ const w = document.getElementById("why"); if (w) st.reason = w.value; }
   render();
 }
 
@@ -700,6 +818,7 @@ function viewMyData(){
         <li>Je naam, startdatum laatste menstruatie en cycluslengte</li>
         <li>Je dagelijkse check-ins: energie, stemming, slaap, menstruatie, klachten, werk en alles wat je zelf typt</li>
         <li>Welke vragen je overslaat (zodat de vragen beter kunnen worden)</li>
+        <li>Welke berichtstijl je fijn vindt in de berichtentest</li>
         <li>Hoe lang het invullen duurde (om de app sneller te maken)</li>
         <li>Later, als je dat wilt: hartslag en temperatuur van de Apple Watch</li>
       </ul>
