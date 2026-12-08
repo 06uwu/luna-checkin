@@ -11,6 +11,7 @@
 <meta name="theme-color" content="#FBF7F2">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
 <style>
   /* ================= INSTELLINGEN STAAN IN HET SCRIPT ONDERAAN ================= */
   :root{
@@ -147,6 +148,7 @@
 <nav class="tabs hidden" id="tabs"><div class="inner">
   <button data-tab="home"><span class="ic">🌙</span>Vandaag</button>
   <button data-tab="chat"><span class="ic">💬</span>Luna</button>
+  <button data-tab="planning"><span class="ic">📅</span>Planning</button>
   <button data-tab="history"><span class="ic">📈</span>Geschiedenis</button>
   <button data-tab="mydata"><span class="ic">🔒</span>Mijn data</button>
 </div></nav>
@@ -160,6 +162,7 @@
 const SUPABASE_URL      = "https://weurbutfsocnerrtiipt.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_7g1X_S6fpstiluRzMqEKuw_YkCCqfdr";
 const MASCOT_NAME       = "Luna";     // werknaam van de mascotte
+const VAPID_PUBLIC      = "BJfZZLMaJbVSdY9wuRPROIBOqEHXziWbN7NYf4NySiqOhhWkv8hOPrVtZJaJsWq2saGWLvcZv_TlGKRHQeVWa0Y"; // voor meldingen
 const CONSENT_VERSION   = "v2-2026-12";   // v2: AI-chat toegevoegd
 /* ===================================================================== */
 
@@ -243,9 +246,32 @@ const db = {
       .eq("consent_version", CONSENT_VERSION).is("withdrawn_at", null).limit(1);
     if (error) throw error; return data.length > 0;
   },
-  async giveConsent(uid){
-    if (DEMO){ LS.set("consent", {version:CONSENT_VERSION, given_at:new Date().toISOString()}); return; }
-    const { error } = await sb.from("consents").insert({ user_id:uid, consent_version:CONSENT_VERSION }); if (error) throw error;
+  async giveConsent(uid, versie = CONSENT_VERSION){
+    if (DEMO){ if (versie === CONSENT_VERSION) LS.set("consent", {version:versie, given_at:new Date().toISOString()}); return; }
+    const { error } = await sb.from("consents").insert({ user_id:uid, consent_version:versie }); if (error) throw error;
+  },
+  async savePushSub(uid, sub){
+    if (DEMO) return;
+    const { error } = await sb.from("push_subscriptions").upsert({ user_id:uid, endpoint:sub.endpoint, p256dh:sub.keys.p256dh, auth:sub.keys.auth,
+      user_agent:navigator.userAgent.slice(0,200) }, { onConflict:"endpoint" });
+    if (error) throw error;
+  },
+  async removePushSubs(uid){ if (DEMO) return; const { error } = await sb.from("push_subscriptions").delete().eq("user_id", uid); if (error) throw error; },
+  async testPush(){
+    if (DEMO) return { verzonden:0 };
+    const { data, error } = await sb.functions.invoke("luna-herinneringen", { body:{ actie:"test" } }); if (error) throw error; return data;
+  },
+  async logOpen(id){ if (DEMO || !id) return; await sb.from("notification_log").update({ opened_at:new Date().toISOString() }).eq("id", id).is("opened_at", null); },
+  planningEvent(uid, row){                       // logboek zonder titels; fouten mogen de app niet storen
+    if (DEMO){ const all = LS.get("planning_log", []); all.push({ ...row, created_at:new Date().toISOString() }); LS.set("planning_log", all.slice(-300)); return; }
+    sb.from("planning_events").insert({ ...row, user_id:uid }).then(()=>{}, ()=>{});
+  },
+  async agendaOphalen(url){
+    if (DEMO) throw new Error("In de demo-modus kan ik geen link ophalen. Kies een .ics-bestand.");
+    const { data, error } = await sb.functions.invoke("luna-agenda", { body:{ url } });
+    if (error){ let m = error.message; try{ m = (await error.context.json()).fout || m; }catch{} throw new Error(m); }
+    if (data?.fout) throw new Error(data.fout);
+    return data.ics;
   },
   async checkins(uid){
     if (DEMO) return [...LS.get("checkins", [])].sort((a,b)=>a.date.localeCompare(b.date));
@@ -299,20 +325,24 @@ const db = {
   },
   async exportAll(uid){
     if (DEMO) return { profile:LS.get("profile",null), consent:LS.get("consent",null), checkins:LS.get("checkins",[]), message_ratings:LS.get("ratings",[]), chat_messages:LS.get("chat",[]), symptom_logs:LS.get("slogs",[]), wearable_data:[] };
-    const [p,c,ch,w,mr,cm,sl] = await Promise.all([
+    const [p,c,ch,w,mr,cm,sl,ps,nl,pe] = await Promise.all([
       sb.from("profiles").select("*").eq("user_id",uid),
       sb.from("consents").select("*").eq("user_id",uid),
       sb.from("checkins").select("*").eq("user_id",uid).order("date"),
       sb.from("wearable_data").select("*").eq("user_id",uid).order("measured_at"),
       sb.from("message_ratings").select("*").eq("user_id",uid).order("checkin_date"),
       sb.from("chat_messages").select("*").eq("user_id",uid).order("created_at"),
-      sb.from("symptom_logs").select("*").eq("user_id",uid).order("date") ]);
-    for (const r of [p,c,ch,w,mr,cm,sl]) if (r.error) throw r.error;
-    return { profile:p.data[0]??null, consents:c.data, checkins:ch.data, message_ratings:mr.data, chat_messages:cm.data, symptom_logs:sl.data, wearable_data:w.data };
+      sb.from("symptom_logs").select("*").eq("user_id",uid).order("date"),
+      sb.from("push_subscriptions").select("created_at,last_ok_at,user_agent").eq("user_id",uid),
+      sb.from("notification_log").select("*").eq("user_id",uid).order("sent_at"),
+      sb.from("planning_events").select("*").eq("user_id",uid).order("created_at") ]);
+    for (const r of [p,c,ch,w,mr,cm,sl,ps,nl,pe]) if (r.error) throw r.error;
+    return { profile:p.data[0]??null, consents:c.data, checkins:ch.data, message_ratings:mr.data, chat_messages:cm.data, symptom_logs:sl.data,
+      herinneringen:{ telefoons:ps.data, verstuurd:nl.data }, planning_logboek:pe.data, wearable_data:w.data };
   },
   async deleteAll(uid){
-    if (DEMO){ ["profile","consent","checkins","ratings","chat","slogs","demo_user"].forEach(k=>LS.set(k,null)); return; }
-    for (const t of ["checkins","message_ratings","chat_messages","symptom_logs","wearable_data","profiles"]){
+    if (DEMO){ ["profile","consent","checkins","ratings","chat","slogs","planning_log","demo_user"].forEach(k=>LS.set(k,null)); return; }
+    for (const t of ["checkins","message_ratings","chat_messages","symptom_logs","push_subscriptions","notification_log","planning_events","wearable_data","profiles"]){
       const { error } = await sb.from(t).delete().eq("user_id", uid); if (error) throw error;
     }
     const { error } = await sb.from("consents").update({ withdrawn_at:new Date().toISOString() }).eq("user_id", uid);
@@ -432,7 +462,8 @@ function chatContext(){
     sl.length ? `Slaap laatste nachten: ${sl.map(v=>SLEEP.find(m=>m.v===v)?.l).join(", ")}.` : "",
     rec.length ? `Klachten laatste 7 dagen: ${rec.map(([s,n])=>`${s} (${n}x)`).join(", ")}.` : "Geen klachten gelogd laatste 7 dagen.",
     pat.length ? `Eerdere cycli rond deze cyclusdag: ${pat.map(x=>`${x.s} (in ${x.n} van ${x.tot} cycli)`).join(", ")}.` : "",
-    `Check-in vandaag ingevuld: ${S.list.some(c=>c.date===t) ? "ja" : "nee"}. Aantal check-ins totaal: ${S.list.length}.`
+    `Check-in vandaag ingevuld: ${S.list.some(c=>c.date===t) ? "ja" : "nee"}. Aantal check-ins totaal: ${S.list.length}.`,
+    `Verwachte energie komende 3 dagen (0-100, ${energieVoorspelling(addDays(t,1)).zeker}): ${[1,2,3].map(k => { const v = energieVoorspelling(addDays(t,k)); return `${addDays(t,k)}: ${v.waarde}${v.letOp ? " (let op)" : ""}`; }).join(", ")}.`
   ].filter(Boolean).join("\n");
 }
 
@@ -591,6 +622,8 @@ function tipVanDeDag(){
     return `Vorige cycli had je rond deze dag ${symWord(s)}. ${pick(KENNIS[s]?.tips || ["Doe vandaag rustig aan."], seed)}`;
   }
   if (!p) return "Vertel me wanneer je laatste menstruatie begon, dan kan ik je tips geven die bij jouw cyclus passen.";
+  const morgen = voorspellingReeks(today(), 7)[1];
+  if (morgen.letOp) return "Morgen verwacht ik wat minder energie dan normaal. Kijk in je planning of er iets zwaars kan schuiven.";
   if (p.key==="pms" && p.dagenTot >= 0 && p.dagenTot <= 3) return `Je menstruatie komt er waarschijnlijk aan, over ±${p.dagenTot||1} dag${p.dagenTot===1?"":"en"}. Leg alvast een kruik en verband klaar.`;
   const T = {
     men:["Rust is ook iets doen. Plan vandaag wat minder en neem een kruik mee naar je bureau.","Op de eerste dagen van je menstruatie mag het tempo omlaag. Werk in korte blokjes."],
@@ -601,6 +634,179 @@ function tipVanDeDag(){
     laat:["Je menstruatie is later dan verwacht. Stress en slecht slapen kunnen dat doen. Tik op mij als je erover wilt praten."]
   };
   return pick(T[p.key], seed);
+}
+
+
+/* =====================================================================
+   ENERGIE-VOORSPELLING – begint bij onderzoek en schuift naar jouw eigen patroon
+   (getest op nep-data: model/energie/energie_forecast.py, methode F)
+   ===================================================================== */
+const FASE_EFFECT = { men1:-12, men:-6, foll:4, ovu:5, lut:-1, pms:-9, laat:0 };
+const FASE_NAAM = { men1:"menstruatie", men:"menstruatie", foll:"na je menstruatie", ovu:"rond je eisprong",
+  lut:"na je eisprong", pms:"laatste dagen voor je menstruatie", laat:"menstruatie later dan verwacht" };
+function faseOp(date){
+  const st = periodStarts(S.profile, S.list).filter(s => s <= date);
+  if (!st.length) return null;
+  const L = cycleLength(), ov = L - 14;
+  let cd = daysBetween(st[st.length-1], date) + 1;
+  if (date > today() && cd > L) cd = ((cd - 1) % L) + 1;          // toekomst: volgende cyclus voorspellen
+  let key;
+  if (cd > L + 7) key = "laat";
+  else if (cd <= 2) key = "men1"; else if (cd <= 5) key = "men";
+  else if (cd < ov - 1) key = "foll"; else if (cd <= ov + 1) key = "ovu";
+  else if (cd >= L - 5) key = "pms"; else key = "lut";
+  return { cd, L, key, naam: FASE_NAAM[key] };
+}
+function energieGemiddelde(){
+  const e = S.list.filter(c => c.energy != null && c.date > addDays(today(), -90)).map(c => c.energy);
+  return e.length ? e.reduce((a,b)=>a+b,0) / e.length : 60;
+}
+function energieVoorspelling(date){
+  const gem = energieGemiddelde();
+  const echt = S.list.find(c => c.date === date && c.energy != null);
+  const f = faseOp(date);
+  if (echt) return { waarde: echt.energy, gem, f, ingevuld:true, letOp: echt.energy <= gem - 5, zeker:"ingevuld" };
+  if (!f) return { waarde: Math.round(gem), gem, f:null, letOp:false, zeker:"geen cyclusdata" };
+  const K = 4;
+  const buren = S.list.filter(c => c.energy != null && c.date < date && c.date < today()).filter(c => {
+    const g = faseOp(c.date); return g && Math.abs(g.cd - f.cd) <= 2; });
+  const n = buren.length, w = n / (n + K);
+  const eigen = n ? buren.reduce((a,c)=>a + (c.energy - gem), 0) / n : 0;
+  const waarde = Math.round(Math.max(0, Math.min(100, gem + (1 - w) * FASE_EFFECT[f.key] + w * eigen)));
+  return { waarde, gem, f, n, letOp: waarde <= gem - 5,
+    zeker: n < 3 ? "op basis van onderzoek" : n < 8 ? "leert jou kennen" : "op basis van jou" };
+}
+
+/* hooguit 2 'let op'-dagen per week: anders wordt het een alarm dat je gaat negeren
+   (nep-data: 'alleen onderzoek' gaf 2,8 waarschuwingen per week en maar 39% klopte) */
+function voorspellingReeks(start, n){
+  const r = Array.from({length:n}, (_,k) => ({ datum:addDays(start, k), ...energieVoorspelling(addDays(start, k)) }));
+  for (let w = 0; w < n; w += 7){
+    const blok = r.slice(w, w + 7).filter(v => v.letOp && !v.ingevuld).sort((a,b) => a.waarde - b.waarde);
+    blok.slice(2).forEach(v => { v.letOp = false; });
+  }
+  return r;
+}
+
+/* ---------- taak-matching: soort taak ↔ energie (niet ↔ 'denkvermogen') ---------- */
+const SOORTEN = {
+  intensief:{ l:"Intensief", e:"🔥", w:["presentatie","pitch","tentamen","toets","examen","deadline","oplevering","sollicitatie","assessment","demo","verdediging","hardlopen","crossfit","spinning","bootcamp","training","wedstrijd","verhuizen"] },
+  sociaal:  { l:"Sociaal",   e:"🫶", w:["borrel","feest","verjaardag","etentje","diner","drinken","date","koffie met","lunch met","meetup","netwerk","bezoek","kerst","vrijmibo","teamuitje"] },
+  creatief: { l:"Creatief",  e:"🎨", w:["brainstorm","ontwerp","design","schets","idee","concept","prototype","schrijven","figma","moodboard","maken"] },
+  detail:   { l:"Detail / afronden", e:"📋", w:["mail","administratie","nakijken","afronden","opruimen","plannen","factuur","lezen","notities","bijwerken","feedback verwerken","checken","archief","uren"] },
+  rustig:   { l:"Rustig",    e:"🌿", w:["yoga","wandel","stretch","pauze","rust","massage","meditatie","pilates","slapen","bad"] },
+  overig:   { l:"Overig",    e:"•",  w:[] },
+};
+const SOORT_VOLGORDE = ["intensief","sociaal","creatief","detail","rustig","overig"];
+const soortVan = titel => { const t = String(titel||"").toLowerCase();
+  for (const k of SOORT_VOLGORDE) if (SOORTEN[k].w.some(w => t.includes(w))) return k; return "overig"; };
+const KOST_ENERGIE = new Set(["intensief","sociaal"]);
+function pastBij(soort, v){
+  if (!v.f) return null;
+  const hoog = ["foll","ovu"].includes(v.f.key) && !v.letOp, laag = v.letOp || ["men1","pms"].includes(v.f.key);
+  if (KOST_ENERGIE.has(soort) && v.letOp) return "zwaar";
+  if ((soort === "creatief" || KOST_ENERGIE.has(soort)) && hoog) return "past";
+  if ((soort === "detail" || soort === "rustig") && laag) return "past";
+  return null;
+}
+
+/* ---------- validatie: wat zegt onderzoek over deze fase? ---------- */
+const INZICHT = {
+  men1:{ t:"Je bent niet de enige: in een onderzoek met 49 jonge vrouwen gaf 1 op de 3 tijdens de menstruatie hoge vermoeidheid aan, meer dan in andere fases.", b:"Lin e.a., 2023 (npj Digital Medicine)" },
+  men: { t:"Tijdens de menstruatie hebben veel vrouwen een opgeblazen gevoel en meer vermoeidheid. Na een paar dagen zakt dat meestal weer.", b:"Lin e.a., 2023" },
+  foll:{ t:"In de fase na de menstruatie loggen vrouwen het vaakst ‘blij’ en ‘energiek’, en de minste klachten.", b:"Ainsworth e.a., 2023 (Flo-data, 437.000 gebruikers)" },
+  ovu: { t:"Rond dag 14 is bij veel vrouwen de stemming op z’n best. Daarna zakt dat langzaam terug.", b:"Ainsworth e.a., 2023" },
+  lut: { t:"Na je eisprong nemen lichamelijke klachten langzaam toe richting je menstruatie. Dat is normaal en ligt niet aan jou.", b:"Ainsworth e.a., 2023" },
+  pms: { t:"In de dagen vlak voor de menstruatie loggen vrouwen het vaakst lichamelijke klachten en een rotstemming. Rust nemen is dan geen luiheid.", b:"Ainsworth e.a., 2023" },
+  laat:{ t:"Een cyclus mag best een paar dagen verschuiven, bijvoorbeeld door stress of ziek zijn.", b:"Thuisarts.nl" },
+};
+const DENKVERMOGEN = "Goed om te weten: je denkvermogen verandert niet met je cyclus. In 102 onderzoeken met bijna 4.000 vrouwen werd geen vast verschil gevonden. Luna kijkt daarom alleen naar energie en klachten, niet naar wat je ‘kunt’.";
+const DENK_BRON = "Jang e.a., 2025 (PLOS ONE)";
+
+/* ---------- laag-energie-modus (minder vragen, lagere doelen) ---------- */
+function laagEnergieNu(){
+  const m = S.profile?.low_energy_mode || "auto";
+  if (m === "aan") return true; if (m === "uit") return false;
+  const recent = [...S.list].filter(c => c.energy != null && c.date >= addDays(today(), -2)).pop();
+  if (recent && recent.energy < 40) return true;
+  const f = faseOp(today());
+  return !!f && (f.key === "men1" || (f.key === "pms" && f.cd >= f.L - 3));
+}
+
+/* =====================================================================
+   AGENDA – iCal-bestand lezen (alleen op dit toestel bewaren)
+   ===================================================================== */
+function parseICS(text, van, tot){
+  const regels = String(text).replace(/\r\n[ \t]/g, "").replace(/\n[ \t]/g, "").split(/\r?\n/);
+  const events = []; let cur = null;
+  for (const r of regels){
+    if (r === "BEGIN:VEVENT") cur = { exdate:[] };
+    else if (r === "END:VEVENT"){ if (cur) events.push(cur); cur = null; }
+    else if (cur){
+      const i = r.indexOf(":"); if (i < 0) continue;
+      const [naam, ...params] = r.slice(0, i).split(";"); const waarde = r.slice(i + 1);
+      const p = Object.fromEntries(params.map(x => x.split("=")));
+      if (naam === "SUMMARY") cur.title = waarde.replace(/\\n/gi, " ").replace(/\\([,;\\])/g, "$1");
+      else if (naam === "UID") cur.uid = waarde;
+      else if (naam === "DTSTART") cur.start = icsDatum(waarde, p);
+      else if (naam === "DTEND") cur.end = icsDatum(waarde, p);
+      else if (naam === "RRULE") cur.rrule = Object.fromEntries(waarde.split(";").map(x => x.split("=")));
+      else if (naam === "EXDATE") waarde.split(",").forEach(w => cur.exdate.push(icsDatum(w, p)?.key));
+      else if (naam === "RECURRENCE-ID") cur.recur = icsDatum(waarde, p)?.key;
+      else if (naam === "STATUS") cur.status = waarde;
+    }
+  }
+  const uit = [], overrides = new Set(events.filter(e => e.recur).map(e => e.uid + "|" + e.recur));
+  const DAG = ["SU","MO","TU","WE","TH","FR","SA"];
+  for (const e of events){
+    if (!e.start || e.status === "CANCELLED") continue;
+    const duurMin = e.end ? Math.max(0, (e.end.ms - e.start.ms) / 6e4) : (e.start.allDay ? 1440 : 60);
+    const voeg = (d) => {
+      const s = { ...e.start, ms:d.getTime(), date: ymd(d), key: e.start.allDay ? ymd(d) : `${ymd(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}` };
+      if (s.date < van || s.date > tot) return;
+      if (e.exdate.includes(s.key) || (!e.recur && overrides.has(e.uid + "|" + s.key))) return;
+      uit.push({ id:`${e.uid||e.title}@${s.key}`, title:e.title || "(geen titel)", date:s.date,
+        time: e.start.allDay ? null : s.key.slice(11), duur: Math.round(duurMin), allDay: !!e.start.allDay, bron:"agenda" });
+    };
+    if (!e.rrule || e.recur){ voeg(new Date(e.start.ms)); continue; }
+    const R = e.rrule, interval = +(R.INTERVAL || 1), until = R.UNTIL ? icsDatum(R.UNTIL, {})?.ms : Infinity;
+    const count = R.COUNT ? +R.COUNT : Infinity, byday = R.BYDAY ? R.BYDAY.split(",").map(x => DAG.indexOf(x.slice(-2))) : null;
+    let n = 0; const d0 = new Date(e.start.ms);
+    for (let k = 0; k < 800 && n < count; k++){
+      let kandidaten = [];
+      if (R.FREQ === "DAILY"){ const d = new Date(d0); d.setDate(d0.getDate() + k * interval); kandidaten = [d]; }
+      else if (R.FREQ === "WEEKLY"){
+        const wk = new Date(d0); wk.setDate(d0.getDate() - d0.getDay() + k * 7 * interval);
+        kandidaten = (byday || [d0.getDay()]).sort().map(dd => { const d = new Date(wk); d.setDate(wk.getDate() + dd); d.setHours(d0.getHours(), d0.getMinutes()); return d; })
+          .filter(d => d >= d0);
+      }
+      else if (R.FREQ === "MONTHLY"){ const d = new Date(d0); d.setMonth(d0.getMonth() + k * interval); kandidaten = [d]; }
+      else if (R.FREQ === "YEARLY"){ const d = new Date(d0); d.setFullYear(d0.getFullYear() + k * interval); kandidaten = [d]; }
+      else break;
+      for (const d of kandidaten){ if (d.getTime() > until || n >= count) break; n++; voeg(d); }
+      if (kandidaten.length && ymd(kandidaten[0]) > tot) break;
+    }
+  }
+  return uit.sort((a,b) => (a.date + (a.time||"")).localeCompare(b.date + (b.time||"")));
+}
+function icsDatum(v, p){
+  const m = String(v).match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/); if (!m) return null;
+  const [, y, mo, d, h, mi, , z] = m;
+  if (!h || p?.VALUE === "DATE"){ const dt = new Date(+y, +mo-1, +d); return { ms:dt.getTime(), allDay:true, key:ymd(dt), date:ymd(dt) }; }
+  const dt = z ? new Date(Date.UTC(+y, +mo-1, +d, +h, +mi)) : new Date(+y, +mo-1, +d, +h, +mi);   // TZID/zwevend = lokale tijd
+  return { ms:dt.getTime(), allDay:false, key:`${ymd(dt)}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`, date:ymd(dt) };
+}
+function maakICS(items, naam="Luna-planning"){
+  const st = s => s.replace(/[-:]/g, "");
+  const esc2 = s => String(s).replace(/([,;\\])/g, "\\$1");
+  const nu = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+  const ev = items.map(it => {
+    const start = it.time ? `DTSTART:${st(it.date)}T${st(it.time)}00` : `DTSTART;VALUE=DATE:${st(it.date)}`;
+    const eind = it.time ? (() => { const d = new Date(`${it.date}T${it.time}:00`); d.setMinutes(d.getMinutes() + (it.duur || 60));
+      return `DTEND:${st(ymd(d))}T${pad(d.getHours())}${pad(d.getMinutes())}00`; })() : `DTEND;VALUE=DATE:${st(addDays(it.date, 1))}`;
+    return ["BEGIN:VEVENT", `UID:${esc2(it.id)}-luna`, `DTSTAMP:${nu}`, start, eind, `SUMMARY:${esc2(it.title)}`, "END:VEVENT"].join("\r\n");
+  });
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Luna//NL", `X-WR-CALNAME:${naam}`, ...ev, "END:VCALENDAR"].join("\r\n");
 }
 
 /* =====================================================================
@@ -622,7 +828,13 @@ const demoBanner = () => DEMO ? `<div class="demo-banner">Demo-modus: gegevens b
 async function start(){
   try { await db.init(); } catch(e){ $app.innerHTML = `<div class="card"><p class="error">Kan geen verbinding maken met de database. Controleer je internet en probeer opnieuw.</p></div>`; return; }
   S.user = await db.user();
+  // geopend via een herinnering? (?n=<id>&start=checkin|snel)
+  const q = new URLSearchParams(location.search), nId = q.get("n"), startMet = q.get("start");
+  if (nId || startMet) history.replaceState(null, "", location.pathname);
+  if ("serviceWorker" in navigator && !DEMO) navigator.serviceWorker.register("sw.js").catch(()=>{});
   await route();
+  if (S.user && nId) db.logOpen(+nId).catch(()=>{});
+  if (S.user && S.profile && startMet && !S.list.some(c => c.date === today())) viewCheckin(today(), null, { snel: startMet === "snel" });
 }
 async function route(){
   if (!S.user) return viewAuth();
@@ -632,6 +844,7 @@ async function route(){
   }catch(e){ return viewError(e); }
   if (!S.profile) return viewOnboarding();
   if (S.tab === "chat") return viewChat();
+  if (S.tab === "planning") return viewPlanning();
   if (S.tab === "history") return viewHistory();
   if (S.tab === "mydata") return viewMyData();
   return viewHome();
@@ -738,32 +951,41 @@ function viewHome(){
   const cd = cycleDayOn(t, S.profile, S.list);
   const streak = (() => { let n=0, d=done?t:y; while (S.list.find(c=>c.date===d)){ n++; d=addDays(d,-1); } return n; })();
 
+  const laag = laagEnergieNu();
   let text, energy = 65;
   if (done){
     energy = done.energy ?? 60;
     text = `Dankjewel${name}! Je check-in van vandaag staat erin. 💛`;
   } else {
-    text = `${greeting()}${name}! Hoe was je dag? Het kost je ongeveer een minuut.`;
+    text = laag ? `${greeting()}${name}! Zware dagen? Alleen je energie invullen is vandaag ook genoeg. 💛`
+                : `${greeting()}${name}! Hoe was je dag? Het kost je ongeveer een minuut.`;
   }
   $app.innerHTML = `${demoBanner()}
     ${mascot(text, energy)}
     ${done ? `<button class="btn secondary" id="edit">Check-in van vandaag aanpassen</button>`
-           : `<button class="btn accent" id="go">Start check-in</button>`}
+           : laag ? `<button class="btn accent" id="snel">Snelle check-in (alleen energie)</button>
+                    <button class="btn secondary" id="go" style="margin-top:10px">Hele check-in</button>`
+                  : `<button class="btn accent" id="go">Start check-in</button>`}
     ${missedY ? `<button class="btn secondary" id="goY" style="margin-top:10px">Gisteren vergeten? Vul hem alsnog in</button>` : ""}
     <button class="card tipcard" id="tip"><span class="av">${mascotSVG(70)}</span>
       <span class="t"><span class="lab">Luna's tip</span><span style="display:block">${esc(tipVanDeDag())}</span>
       <span class="go">💬 Tik om met me te praten</span></span></button>
     <div class="card">
       <div class="stat"><span>Cyclusdag</span><b>${cd ? cd : `<span class="muted small">nog onbekend</span>`}</b></div>
-      <div class="stat"><span>Check-ins op rij</span><b>${streak}</b></div>
+      ${laag ? "" : `<div class="stat"><span>Check-ins op rij</span><b>${streak}</b></div>`}
       <div class="stat"><span>Totaal ingevuld</span><b>${S.list.length}</b></div>
     </div>
-    ${done ? summaryCard(done) : ""}
-    <p class="small muted" style="text-align:center">Tip: zet in Herinneringen op je iPhone een dagelijkse herinnering om 21:00.</p>`;
+    ${!S.profile?.reminder_on && !LS.get("herinnering_weg", false) ? `<div class="card"><b>🔔 Seintje als je het vergeet?</b>
+      <p class="small muted" style="margin-top:6px">Eén keer per dag, alleen als je nog niet hebt ingevuld. Na een week niet invullen stop ik vanzelf.</p>
+      <div class="row" style="margin-top:10px"><button class="btn" id="herin">Instellen</button><button class="btn secondary" id="herinweg">Nee, dank je</button></div></div>` : ""}
+    ${done ? summaryCard(done) : ""}`;
   document.getElementById("go")?.addEventListener("click", () => viewCheckin(t));
   document.getElementById("edit")?.addEventListener("click", () => viewCheckin(t, done));
   document.getElementById("goY")?.addEventListener("click", () => viewCheckin(y));
   document.getElementById("tip").onclick = () => { S.tab = "chat"; route(); };
+  document.getElementById("snel")?.addEventListener("click", () => viewCheckin(t, null, { snel:true }));
+  document.getElementById("herin")?.addEventListener("click", () => viewReminders("home"));
+  document.getElementById("herinweg")?.addEventListener("click", () => { LS.set("herinnering_weg", true); viewHome(); });
 }
 function summaryCard(c){
   const mood = MOODS.find(m=>m.v===c.mood), sleep = SLEEP.find(m=>m.v===c.sleep_quality);
@@ -781,7 +1003,7 @@ function summaryCard(c){
 }
 
 /* ---------- 5. Check-in (stap voor stap) ---------- */
-function viewCheckin(date, existing=null){
+function viewCheckin(date, existing=null, opts={}){
   setTabs(false);
   const t0 = Date.now();
   const prev = [...S.list].filter(c => c.date < date).pop();           // laatste eerdere check-in
@@ -801,7 +1023,8 @@ function viewCheckin(date, existing=null){
 
   const steps = [];
   if (prevIsYesterday && prev.energy != null) steps.push("compare");
-  steps.push("energy","mood","sleep","period","symptoms","work","journal");
+  if (opts.snel){ steps.length = 0; steps.push("energy"); }
+  else steps.push("energy","mood","sleep","period","symptoms","work","journal");
   let i = 0;
 
   const WHY = {
@@ -951,7 +1174,7 @@ function viewCheckin(date, existing=null){
     const row = {
       date, energy:r.energy, mood:r.mood, sleep_quality:r.sleep_quality,
       period: r.period === null || r.period === undefined ? null : !!r.period, flow:r.period?r.flow:null,
-      notes, skipped:r.skipped,
+      notes, skipped: opts.snel ? [...new Set([...r.skipped, "snel", "mood","sleep","period","symptoms","work","journal"])] : r.skipped,
       symptoms:r.symptoms, work_today:r.work_today, journal:(r.journal||"").trim() || null,
       yesterday_check:r.yesterday_check ?? null, cycle_day:cycleDayOn(date, S.profile, tmpList),
       duration_seconds: Math.round((Date.now()-t0)/1000) + (existing?.duration_seconds ?? 0)
@@ -965,7 +1188,7 @@ function viewCheckin(date, existing=null){
         ? "Dankjewel. Klinkt als een zware dag. Moe zijn is oké, rust is ook iets doen. 💛"
         : row.energy > 70 ? "Dankjewel! Fijn dat je zoveel energie had. ✨" : "Dankjewel, staat erin! Tot morgen. 🌙";
       let showTest = false;
-      try { showTest = !(await db.hasRating(S.user.id, date)); } catch(e) { showTest = false; }
+      try { showTest = !opts.snel && !laagEnergieNu() && !(await db.hasRating(S.user.id, date)); } catch(e) { showTest = false; }
       $app.innerHTML = `${demoBanner()}${mascot(msg, row.energy ?? 60)}
         ${showTest ? `<div class="card"><b>💬 Help Luna praten</b>
           <p class="small muted" style="margin-top:6px">Luna moet straks soms vertellen dat er een zware dag aankomt. Hoe wil jij dat horen? Je ziet 4 versies van hetzelfde bericht en kiest welke je het fijnst vindt. Kost ±30 seconden.</p>
@@ -1168,6 +1391,275 @@ async function viewChat(){
   render();
 }
 
+/* ---------- 5d. Herinneringen ---------- */
+const pushKan = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const isThuisscherm = () => window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
+function b64uNaarBytes(s){ const b = atob(s.replace(/-/g,"+").replace(/_/g,"/") + "===".slice((s.length+3)%4)); return Uint8Array.from(b, c => c.charCodeAt(0)); }
+function viewReminders(terug = "mydata"){
+  setTabs(false);
+  const p = S.profile || {};
+  const aan = !!p.reminder_on;
+  const tijd = p.reminder_time || "21:00", modus = p.low_energy_mode || "auto";
+  const kan = pushKan(), thuis = isThuisscherm();
+  const uitleg = !kan || (isIOS() && !thuis)
+    ? `<div class="why" style="background:#FFF4D6;color:#6B5200">📲 <b>Eerst Luna op je beginscherm zetten.</b> Op een iPhone kan een web-app alleen meldingen sturen vanaf het beginscherm:
+        open deze pagina in Safari → tik op <b>Deel</b> (vierkantje met pijl) → <b>Zet op beginscherm</b>. Open Luna daarna via het nieuwe icoontje en kom hier terug.</div>` : "";
+  $app.innerHTML = `${demoBanner()}
+    <div class="row" style="align-items:center"><button class="link" id="back" style="flex:none">← Terug</button></div>
+    ${mascot(aan ? "Ik geef je een seintje als je het vergeet. 🌙" : "Zal ik je een seintje geven als je het vergeet?", 70)}
+    <div class="card"><b>Zo werken mijn herinneringen</b>
+      <ul class="small" style="padding-left:18px;margin:8px 0 0">
+        <li>Hooguit <b>één keer per dag</b>, op het tijdstip dat jij kiest.</li>
+        <li><b>Nooit</b> als je je check-in al hebt ingevuld.</li>
+        <li>Mis je een paar dagen? Dan vraag ik het <b>om de dag</b>, zonder schuldgevoel. Na een week stop ik vanzelf.</li>
+        <li>Op zware dagen (laag-energie-modus) vraag ik minder: alleen je energie is dan ook genoeg.</li>
+      </ul>
+      <p class="small muted" style="margin-top:8px">Hiervoor bewaar ik het meldingsadres van je telefoon, je tijdstip, en wanneer ik een melding stuurde en of je erop tikte. Zo leer ik welke herinneringen werken. Uitzetten kan altijd.</p>
+    </div>
+    ${uitleg}
+    <div class="card">
+      <label class="field" for="tijd">Hoe laat?</label><input id="tijd" type="time" value="${esc(tijd)}" step="3600">
+      <p class="small muted">Tip: kies een moment waarop je meestal even rustig zit, bijvoorbeeld na het avondeten.</p>
+      <label class="field">Laag-energie-modus</label>
+      <div class="chips">${[["auto","Automatisch"],["aan","Altijd"],["uit","Nooit"]].map(([v,l]) => `<button class="chip ${modus===v?"sel":""}" data-m="${v}">${l}</button>`).join("")}</div>
+      <p class="small muted">Automatisch = als je energie laag was, of rond je menstruatie.</p>
+      <p class="error hidden" id="err"></p>
+      <div style="height:12px"></div>
+      ${aan ? `<button class="btn" id="opslaan">Opslaan</button>
+               <button class="btn secondary" id="test" style="margin-top:10px">Stuur een testmelding</button>
+               <button class="btn danger" id="uit" style="margin-top:10px">Herinneringen uitzetten</button>`
+            : `<button class="btn accent" id="aan" ${(!kan || (isIOS() && !thuis)) && !DEMO ? "disabled" : ""}>Herinneringen aanzetten</button>`}
+    </div>
+    <div class="card"><b>Liever via je eigen agenda?</b>
+      <p class="small muted">Werkt altijd, ook zonder meldingen: ik maak een dagelijkse afspraak met een wekker die je in je agenda zet.</p>
+      <button class="btn secondary" id="ics">Herinnering voor mijn agenda (.ics)</button></div>`;
+  let gekozen = modus;
+  document.getElementById("back").onclick = () => { S.tab = terug; route(); };
+  $app.querySelectorAll(".chip[data-m]").forEach(b => b.onclick = () => { gekozen = b.dataset.m; $app.querySelectorAll(".chip[data-m]").forEach(x => x.classList.toggle("sel", x === b)); });
+  const fout = m => { const e = document.getElementById("err"); e.textContent = m; e.classList.remove("hidden"); };
+  const instellingen = () => ({ reminder_time: (document.getElementById("tijd").value || "21:00").slice(0,2) + ":00", low_energy_mode: gekozen });
+  document.getElementById("aan")?.addEventListener("click", async () => {
+    const b = document.getElementById("aan"); b.disabled = true; b.textContent = "Even geduld…";
+    try{
+      if (!DEMO){
+        const toestemming = await Notification.requestPermission();
+        if (toestemming !== "granted") throw new Error("Je hebt meldingen niet toegestaan. Dat kan later alsnog via Instellingen → Meldingen → Luna.");
+        const reg = await navigator.serviceWorker.register("sw.js"); await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey: b64uNaarBytes(VAPID_PUBLIC) });
+        await db.savePushSub(S.user.id, sub.toJSON());
+        await db.giveConsent(S.user.id, "herinneringen-v1");
+      }
+      await db.saveProfile(S.user.id, { reminder_on:true, ...instellingen() });
+      await loadData(); toast("Herinneringen staan aan 🌙"); viewReminders(terug);
+    }catch(e){ b.disabled = false; b.textContent = "Herinneringen aanzetten"; fout(e.message || String(e)); }
+  });
+  document.getElementById("opslaan")?.addEventListener("click", async () => {
+    try{ await db.saveProfile(S.user.id, instellingen()); await loadData(); toast("Opgeslagen"); }catch(e){ fout(e.message); } });
+  document.getElementById("test")?.addEventListener("click", async () => {
+    try{ const r = await db.testPush(); toast(r?.verzonden ? "Testmelding verstuurd" : "Geen telefoon gekoppeld. Zet herinneringen opnieuw aan."); }catch(e){ fout(e.message); } });
+  document.getElementById("uit")?.addEventListener("click", async () => {
+    try{ await db.removePushSubs(S.user.id); await db.saveProfile(S.user.id, { reminder_on:false });
+      try{ const reg = await navigator.serviceWorker?.getRegistration(); const s = await reg?.pushManager.getSubscription(); await s?.unsubscribe(); }catch{}
+      await loadData(); toast("Herinneringen staan uit"); viewReminders(terug); }catch(e){ fout(e.message); } });
+  document.getElementById("ics").onclick = () => {
+    const t = (document.getElementById("tijd").value || "21:00").replace(":", "");
+    const ics = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Luna//NL","BEGIN:VEVENT",`UID:luna-checkin-herinnering-${S.user.id}`,
+      `DTSTAMP:${new Date().toISOString().replace(/[-:]/g,"").slice(0,15)}Z`, `DTSTART:${today().replace(/-/g,"")}T${t}00`, "DURATION:PT5M",
+      "RRULE:FREQ=DAILY", "SUMMARY:🌙 Luna check-in (1 minuut)", "DESCRIPTION:https://06uwu.github.io/luna-checkin/",
+      "BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:Tijd voor je Luna check-in","TRIGGER:PT0M","END:VALARM","END:VEVENT","END:VCALENDAR"].join("\r\n");
+    download("luna-herinnering.ics", ics, "text/calendar");
+  };
+}
+
+/* ---------- 5e. Planning: jouw agenda + energie ---------- */
+const AG = {
+  items(){ return LS.get("agenda_items", []); }, eigen(){ return LS.get("agenda_eigen", []); },
+  aanp(){ return LS.get("agenda_aanp", {}); }, bron(){ return LS.get("agenda_bron", null); },
+  alle(){
+    const aanp = this.aanp();
+    return [...this.items(), ...this.eigen()].map(it => {
+      const a = aanp[it.id] || {};
+      return { ...it, origDate: it.date, date: a.date || it.date, soort: a.soort || it.soort || soortVan(it.title), verplaatst: !!a.date && a.date !== it.date };
+    });
+  },
+  zetAanp(id, delta){ const a = this.aanp(); a[id] = { ...(a[id]||{}), ...delta }; LS.set("agenda_aanp", a); },
+};
+async function agendaVernieuwen(){
+  const bron = AG.bron(); if (!bron) return;
+  const ics = bron.type === "link" ? await db.agendaOphalen(bron.url) : bron.ics;
+  LS.set("agenda_items", parseICS(ics, addDays(today(), -1), addDays(today(), 28)));
+  LS.set("agenda_ververst", new Date().toISOString());
+}
+function besteDag(item, voorsp){
+  const kandidaten = voorsp.filter(v => v.datum > today() && v.datum !== item.date && !v.letOp);
+  kandidaten.sort((a,b) => b.waarde - a.waarde);
+  return kandidaten[0] || null;
+}
+function viewPlanning(){
+  setTabs(true);
+  const dagen = Array.from({length:7}, (_,k) => addDays(today(), k));
+  const voorsp = voorspellingReeks(today(), 7);
+  const items = AG.alle().filter(it => it.date >= today() && it.date <= dagen[6]);
+  const heeftAgenda = !!AG.bron(), heeftIets = heeftAgenda || AG.eigen().length;
+  const letOpDagen = voorsp.filter(v => v.letOp && !v.ingevuld);
+  const fNu = faseOp(today());
+  const genegeerd = LS.get("agenda_genegeerd", {});
+  const voorstellen = items.filter(it => {
+    const v = voorsp.find(x => x.datum === it.date);
+    return v && KOST_ENERGIE.has(it.soort) && v.letOp && !it.verplaatst && !genegeerd[it.id] && it.date > today();
+  });
+  const naamDag = d => nlDate(d, {weekday:"short", day:"numeric", month:"short"});
+  const lunaZegt = !fNu ? "Vul je laatste menstruatiedatum in, dan kan ik je energie per dag inschatten."
+    : letOpDagen.length ? `Deze week verwacht ik ${letOpDagen.length === 1 ? "één ‘let op’-dag" : letOpDagen.length + " ‘let op’-dagen"}: ${letOpDagen.map(v => nlDate(v.datum,{weekday:"long"})).join(", ")}.${voorstellen.length ? ` Ik heb ${voorstellen.length} voorstel${voorstellen.length>1?"len":""} om iets te schuiven.` : ""}`
+    : "Deze week zie ik geen dagen waarop je energie veel lager is dan normaal. 🌿";
+  // voorstellen éénmaal per item per dag loggen (zonder titel)
+  const gelogd = LS.get("agenda_gelogd", {});
+  voorstellen.forEach(it => { const k = it.id + "|" + today(); if (!gelogd[k]){ gelogd[k] = 1;
+    const v = voorsp.find(x => x.datum === it.date); db.planningEvent(S.user.id, { item_date:it.date, category:it.soort, forecast:v.waarde, phase:v.f?.key, action:"voorstel_getoond" }); } });
+  LS.set("agenda_gelogd", gelogd);
+  const kleur = v => v.letOp ? "var(--accent)" : v.waarde >= v.gem + 3 ? "var(--sage)" : "var(--lav)";
+  const dagKaart = v => {
+    const its = items.filter(it => it.date === v.datum).sort((a,b) => (a.time||"").localeCompare(b.time||""));
+    return `<div class="card" style="padding:14px 16px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+        <b>${v.datum === today() ? "Vandaag" : naamDag(v.datum)}</b>
+        <span class="small muted" style="text-align:right">${v.f ? `dag ${v.f.cd} · ${esc(v.f.naam)}` : ""}</span></div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:8px">
+        <div class="bar" style="flex:1"><b style="width:${v.waarde}%;background:${kleur(v)}"></b></div>
+        <span class="small" style="min-width:92px;text-align:right">${v.ingevuld ? "ingevuld " : "verwacht "}<b>${v.waarde}</b>${v.letOp ? ` <span class="pill" style="background:var(--accent-soft);color:#A4442B">let op</span>` : ""}</span></div>
+      ${!v.ingevuld && v.f ? `<p class="small muted" style="margin:4px 0 0">${esc(v.zeker)}</p>` : ""}
+      ${its.length ? `<div style="margin-top:10px">${its.map(it => itemRij(it, v)).join("")}</div>` : ""}
+    </div>`;
+  };
+  const itemRij = (it, v) => {
+    const fit = pastBij(it.soort, v), S_ = SOORTEN[it.soort];
+    const voorstel = voorstellen.includes(it) ? besteDag(it, voorsp) : null;
+    return `<div style="padding:8px 0;border-top:1px solid var(--line)">
+      <div style="display:flex;gap:10px;align-items:flex-start">
+        <span class="small muted" style="min-width:42px">${it.time || "hele dag"}</span>
+        <div style="flex:1"><div>${esc(it.title)}</div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px">
+            <button class="chip" data-soort="${esc(it.id)}" style="font-size:12px;padding:3px 9px">${S_.e} ${S_.l}</button>
+            ${fit === "past" ? `<span class="pill">✓ past goed bij deze dag</span>` : ""}
+            ${fit === "zwaar" ? `<span class="pill" style="background:var(--accent-soft);color:#A4442B">kost veel energie</span>` : ""}
+            ${it.verplaatst ? `<span class="pill" style="background:var(--lav-soft);color:#5B4B8A">↪ verplaatst van ${nlDate(it.origDate,{weekday:"short"})}${it.bron === "agenda" ? " · pas ook je echte agenda aan" : ""}</span>` : ""}
+            ${it.bron === "eigen" ? `<button class="link small" data-weg="${esc(it.id)}" style="padding:0">verwijderen</button>` : ""}
+          </div></div></div>
+      ${voorstel ? `<div class="confirm" style="margin:8px 0 0 52px">💡 ${nlDate(v.datum,{weekday:"long"})} verwacht ik minder energie. ${it.bron === "agenda" ? "Kun je dit verzetten naar" : "Zal ik dit verplaatsen naar"} <b>${nlDate(voorstel.datum,{weekday:"long", day:"numeric", month:"short"})}</b> (verwacht ${voorstel.waarde})?${it.bron === "agenda" ? " Hier zitten misschien anderen bij, dus overleg even." : ""}
+          <div class="row"><button class="btn" data-zet="${esc(it.id)}" data-naar="${voorstel.datum}">Verplaatsen</button><button class="btn secondary" data-laat="${esc(it.id)}">Laat staan</button></div></div>` : ""}
+    </div>`;
+  };
+  const inz = fNu ? INZICHT[fNu.key] : null;
+  $app.innerHTML = `${demoBanner()}<h1>Planning</h1>
+    <div class="card tipcard" style="cursor:default"><span class="av">${mascotSVG(voorsp[0].waarde)}</span>
+      <span class="t"><span class="lab">Luna</span><span style="display:block">${esc(lunaZegt)}</span></span></div>
+    ${!heeftIets ? `<div class="card"><b>📅 Koppel je agenda</b>
+        <p class="small muted" style="margin-top:6px">Dan zie ik je afspraken naast je verwachte energie, en kan ik voorstellen om iets te schuiven. Ik kan je echte agenda niet aanpassen: ik maak een kopie in Luna waarin jij kunt schuiven.</p>
+        <label class="field" for="url">Privé iCal-link van je agenda</label>
+        <input id="url" type="text" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" autocomplete="off">
+        <button class="link small" id="hoe">Waar vind ik die link?</button>
+        <div class="why hidden" id="hoeuitleg">
+          <b>Google Agenda</b> (op een computer): Instellingen → kies links je agenda → <i>Agenda integreren</i> → kopieer <i>Geheim adres in iCal-indeling</i>.<br>
+          <b>Outlook</b>: Instellingen → Agenda → Gedeelde agenda's → <i>Een agenda publiceren</i> → kopieer de ICS-link.<br>
+          <b>iCloud</b>: Agenda-app → tik op ⓘ naast je agenda → zet <i>Openbare agenda</i> aan → deel link.<br>
+          Deel deze link met niemand anders: wie hem heeft, kan je agenda lezen.</div>
+        <p class="small muted" style="margin-top:8px">🔒 Je afspraken blijven alleen op deze telefoon. Ik sla alleen op dát je iets verplaatst en welk soort taak het was, nooit de titel.</p>
+        <p class="error hidden" id="err"></p>
+        <button class="btn" id="koppel" style="margin-top:8px">Agenda koppelen</button>
+        <label class="btn secondary" style="margin-top:10px;text-align:center;cursor:pointer">Of kies een .ics-bestand<input type="file" id="bestand" accept=".ics,text/calendar" style="display:none"></label>
+        <button class="link small" id="alleeneigen" style="display:block;margin:10px auto 0">Liever alleen eigen taken toevoegen</button>
+      </div>` : ""}
+    ${heeftIets ? voorsp.map(dagKaart).join("") : ""}
+    ${heeftIets ? `<div class="row" style="margin-top:4px"><button class="btn secondary" id="nieuw">+ Taak</button>${heeftAgenda ? `<button class="btn secondary" id="ververs">↻ Vernieuwen</button>` : ""}</div>
+      <button class="btn secondary" id="export" style="margin-top:10px">Zet Luna's planning in je agenda (.ics)</button>` : ""}
+    ${inz ? `<div class="card"><b>Wist je dat?</b><p class="small" style="margin-top:6px">${esc(inz.t)}</p><p class="small muted">Bron: ${esc(inz.b)}</p>
+      <p class="small" style="margin-top:10px">${esc(DENKVERMOGEN)}</p><p class="small muted">Bron: ${esc(DENK_BRON)}</p></div>` : ""}
+    ${heeftAgenda ? `<p class="small muted" style="text-align:center">Agenda ververst: ${LS.get("agenda_ververst") ? new Date(LS.get("agenda_ververst")).toLocaleString("nl-NL",{weekday:"short",hour:"2-digit",minute:"2-digit"}) : "–"} · <button class="link small" id="ontkoppel">ontkoppelen</button></p>` : ""}`;
+
+  const fout = m => { const e = document.getElementById("err"); if (e){ e.textContent = m; e.classList.remove("hidden"); } else toast(m); };
+  const naKoppelen = async () => { try{ await db.giveConsent(S.user.id, "agenda-v1"); }catch{} db.planningEvent(S.user.id, { action:"agenda_gekoppeld" }); viewPlanning(); };
+  document.getElementById("hoe")?.addEventListener("click", () => document.getElementById("hoeuitleg").classList.toggle("hidden"));
+  document.getElementById("koppel")?.addEventListener("click", async () => {
+    const url = document.getElementById("url").value.trim(); if (!url) return fout("Plak eerst je iCal-link.");
+    const b = document.getElementById("koppel"); b.disabled = true; b.textContent = "Agenda ophalen…";
+    try{ LS.set("agenda_bron", { type:"link", url }); await agendaVernieuwen(); await naKoppelen(); }
+    catch(e){ LS.set("agenda_bron", null); b.disabled = false; b.textContent = "Agenda koppelen"; fout(e.message); }
+  });
+  document.getElementById("bestand")?.addEventListener("change", async e => {
+    const f = e.target.files?.[0]; if (!f) return;
+    try{ const tekst = await f.text(); if (!tekst.includes("BEGIN:VCALENDAR")) throw new Error("Dit is geen agenda-bestand.");
+      LS.set("agenda_bron", { type:"bestand", ics:tekst, naam:f.name }); await agendaVernieuwen(); await naKoppelen(); }catch(err){ fout(err.message); }
+  });
+  document.getElementById("alleeneigen")?.addEventListener("click", () => nieuweTaak());
+  document.getElementById("nieuw")?.addEventListener("click", () => nieuweTaak());
+  document.getElementById("ververs")?.addEventListener("click", async () => { try{ await agendaVernieuwen(); toast("Agenda ververst"); viewPlanning(); }catch(e){ toast(e.message); } });
+  document.getElementById("ontkoppel")?.addEventListener("click", () => {
+    ["agenda_bron","agenda_items","agenda_aanp","agenda_ververst"].forEach(k => LS.set(k, null)); toast("Agenda ontkoppeld en van deze telefoon gewist"); viewPlanning(); });
+  document.getElementById("export")?.addEventListener("click", () => {
+    const uit = AG.alle().filter(it => it.date >= today() && (it.bron === "eigen" || it.verplaatst));
+    if (!uit.length) return toast("Nog niets om te exporteren: voeg een taak toe of verplaats iets.");
+    download("luna-planning.ics", maakICS(uit), "text/calendar"); db.planningEvent(S.user.id, { action:"export" });
+  });
+  $app.querySelectorAll("[data-soort]").forEach(b => b.onclick = () => {
+    const it = items.find(x => x.id === b.dataset.soort); const volgende = SOORT_VOLGORDE[(SOORT_VOLGORDE.indexOf(it.soort) + 1) % SOORT_VOLGORDE.length];
+    AG.zetAanp(it.id, { soort:volgende }); db.planningEvent(S.user.id, { item_date:it.date, category:volgende, action:"categorie_aangepast" }); viewPlanning(); });
+  $app.querySelectorAll("[data-zet]").forEach(b => b.onclick = () => {
+    const it = items.find(x => x.id === b.dataset.zet), v = voorsp.find(x => x.datum === b.dataset.naar);
+    AG.zetAanp(it.id, { date:b.dataset.naar }); db.planningEvent(S.user.id, { item_date:it.date, category:it.soort, forecast:v?.waarde, phase:v?.f?.key, action:"verplaatst" });
+    toast(it.bron === "agenda" ? "Verplaatst in Luna. Vergeet je echte agenda niet!" : "Verplaatst"); viewPlanning(); });
+  $app.querySelectorAll("[data-laat]").forEach(b => b.onclick = () => {
+    const it = items.find(x => x.id === b.dataset.laat); const g = LS.get("agenda_genegeerd", {}); g[it.id] = 1; LS.set("agenda_genegeerd", g);
+    db.planningEvent(S.user.id, { item_date:it.date, category:it.soort, action:"genegeerd" }); viewPlanning(); });
+  $app.querySelectorAll("[data-weg]").forEach(b => b.onclick = () => { LS.set("agenda_eigen", AG.eigen().filter(x => x.id !== b.dataset.weg)); viewPlanning(); });
+}
+function nieuweTaak(){
+  setTabs(false);
+  const dagen = Array.from({length:14}, (_,k) => addDays(today(), k));
+  const reeks = voorspellingReeks(today(), 14), vVan = d => reeks.find(x => x.datum === d);
+  let soort = "overig";
+  $app.innerHTML = `${demoBanner()}
+    <div class="row" style="align-items:center"><button class="link" id="back" style="flex:none">← Terug</button></div>
+    ${mascot("Wat wil je inplannen? Ik kijk mee welke dag het beste past.", 70)}
+    <div class="card">
+      <label class="field" for="tt">Wat?</label><input id="tt" type="text" placeholder="Bijv. presentatie voorbereiden">
+      <label class="field">Soort taak</label>
+      <div class="chips" id="soorten">${SOORT_VOLGORDE.map(k => `<button class="chip" data-k="${k}">${SOORTEN[k].e} ${SOORTEN[k].l}</button>`).join("")}</div>
+      <label class="field">Welke dag?</label>
+      <div class="choices" id="dagen" style="grid-template-columns:1fr 1fr">${dagen.map(d => { const v = vVan(d);
+        return `<button class="choice" data-d="${d}" style="text-align:left;font-weight:500"><b>${d===today()?"Vandaag":nlDate(d,{weekday:"short",day:"numeric",month:"short"})}</b><span class="lbl" style="display:block">verwacht ${v.waarde}${v.letOp?" · let op":""}</span></button>`; }).join("")}</div>
+      <p class="small muted" id="advies" style="margin-top:8px"></p>
+      <label class="field" for="tm">Tijd (mag leeg)</label><input id="tm" type="time">
+      <div style="height:12px"></div><button class="btn" id="ok" disabled>Toevoegen</button>
+    </div>`;
+  let dag = null;
+  const tt = document.getElementById("tt"), ok = document.getElementById("ok");
+  const check = () => { ok.disabled = !(tt.value.trim() && dag); };
+  const markeer = () => {
+    $app.querySelectorAll("#soorten .chip").forEach(c => c.classList.toggle("sel", c.dataset.k === soort));
+    const v = dagen.map(d => ({ d, ...vVan(d) }));
+    $app.querySelectorAll("#dagen .choice").forEach(c => { const x = v.find(y => y.d === c.dataset.d);
+      const fit = pastBij(soort, x); c.classList.toggle("sel", c.dataset.d === dag);
+      c.style.borderColor = c.dataset.d === dag ? "" : fit === "past" ? "var(--sage)" : fit === "zwaar" ? "var(--accent)" : ""; });
+    const goed = v.filter(x => pastBij(soort, x) === "past").slice(0, 3);
+    document.getElementById("advies").textContent = KOST_ENERGIE.has(soort) || soort === "creatief"
+      ? (goed.length ? `Groen omrand = past goed: ${goed.map(x => nlDate(x.d,{weekday:"short", day:"numeric", month:"short"})).join(", ")}.` : "Ik zie de komende twee weken geen dag die er echt uitspringt.")
+      : soort === "detail" || soort === "rustig" ? "Dit soort taak kan prima op een dag met minder energie." : "";
+  };
+  tt.oninput = () => { if (soort === "overig") soort = soortVan(tt.value); markeer(); check(); };
+  $app.querySelectorAll("#soorten .chip").forEach(c => c.onclick = () => { soort = c.dataset.k; markeer(); });
+  $app.querySelectorAll("#dagen .choice").forEach(c => c.onclick = () => { dag = c.dataset.d; markeer(); check(); });
+  document.getElementById("back").onclick = () => { S.tab = "planning"; route(); };
+  ok.onclick = () => {
+    const tijd = document.getElementById("tm").value || null;
+    LS.set("agenda_eigen", [...AG.eigen(), { id:"eigen-" + Date.now(), title:tt.value.trim(), date:dag, time:tijd, duur:60, soort, bron:"eigen" }]);
+    const v = vVan(dag);
+    db.planningEvent(S.user.id, { item_date:dag, category:soort, forecast:v.waarde, phase:v.f?.key, action:"taak_toegevoegd" });
+    S.tab = "planning"; route();
+  };
+  markeer();
+}
+
 /* ---------- 6. Geschiedenis ---------- */
 function viewHistory(){
   setTabs(true);
@@ -1219,11 +1711,16 @@ function viewMyData(){
         <li>Welke vragen je overslaat (zodat de vragen beter kunnen worden)</li>
         <li>Welke berichtstijl je fijn vindt in de berichtentest</li>
         <li>Je chat met Luna, en klachten die je via de chat hebt toegevoegd</li>
+        <li>Als je herinneringen aanzet: het meldingsadres van je telefoon, je tijdstip, en wanneer je een melding kreeg en of je erop tikte</li>
+        <li>Planning: alleen dát je iets verplaatst of toevoegt en welk soort taak het is. Je agenda zelf (titels, tijden) blijft op je telefoon.</li>
         <li>Hoe lang het invullen duurde (om de app sneller te maken)</li>
         <li>Later, als je dat wilt: hartslag en temperatuur van de Apple Watch</li>
       </ul>
       <p class="small muted" style="margin-top:8px">Alleen jij en de onderzoeker kunnen dit zien. Niets wordt gedeeld met je werkgever, school of andere partijen.</p>
     </div>
+    <div class="card"><b>🔔 Herinneringen</b>
+      <p class="small muted" style="margin-top:4px">${S.profile?.reminder_on ? `Aan, rond ${esc(S.profile.reminder_time)}.` : "Uit."}</p>
+      <button class="btn secondary" id="herin">${S.profile?.reminder_on ? "Aanpassen" : "Instellen"}</button></div>
     <div class="card"><b>Mijn profiel</b>
       <label class="field" for="lp">Eerste dag laatste menstruatie (bij start)</label><input id="lp" type="date" max="${today()}" value="${esc(S.profile?.last_period_start||"")}">
       <label class="field" for="cl">Gemiddelde cycluslengte</label><input id="cl" type="number" min="15" max="60" value="${esc(S.profile?.avg_cycle_length||28)}">
@@ -1238,6 +1735,7 @@ function viewMyData(){
     </div>
     <button class="btn secondary" id="out">Uitloggen</button>
     <p class="small muted" style="text-align:center;margin-top:14px">Toestemmingsversie ${CONSENT_VERSION}</p>`;
+  document.getElementById("herin").onclick = () => viewReminders("mydata");
   document.getElementById("savep").onclick = async () => {
     const cl = parseInt(document.getElementById("cl").value,10);
     try{ await db.saveProfile(S.user.id, { display_name:S.profile?.display_name ?? null,
@@ -1249,7 +1747,7 @@ function viewMyData(){
   document.getElementById("del").onclick = async () => {
     const b = document.getElementById("del");
     if (b.dataset.sure !== "1"){ b.dataset.sure="1"; b.textContent="Weet je het zeker? Tik nogmaals om alles te verwijderen"; return; }
-    try{ await db.deleteAll(S.user.id); await db.signOut(); S.user=null; S.tab="home"; toast("Je gegevens zijn verwijderd"); route(); }
+    try{ await db.deleteAll(S.user.id); ["agenda_bron","agenda_items","agenda_eigen","agenda_aanp","agenda_genegeerd","agenda_gelogd","agenda_ververst"].forEach(k => LS.set(k, null)); await db.signOut(); S.user=null; S.tab="home"; toast("Je gegevens zijn verwijderd"); route(); }
     catch(e){ toast("Mislukt: "+e.message); }
   };
   document.getElementById("out").onclick = async () => { await db.signOut(); S.user=null; S.tab="home"; route(); };

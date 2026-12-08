@@ -165,3 +165,30 @@ begin
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);
   end loop;
 end $$;
+
+-- 8. Herinneringen (web push) + planning-logboek (dec 2026) -----------------------
+-- Agenda-titels worden NIET opgeslagen: die blijven op de telefoon (localStorage).
+alter table public.profiles
+  add column if not exists reminder_on boolean not null default false,
+  add column if not exists reminder_time text not null default '21:00' check (reminder_time ~ '^[0-2][0-9]:[0-5][0-9]$'),
+  add column if not exists low_energy_mode text not null default 'auto' check (low_energy_mode in ('auto','aan','uit'));
+create table if not exists public.push_subscriptions (id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade, endpoint text not null unique, p256dh text not null, auth text not null,
+  user_agent text, created_at timestamptz not null default now(), last_ok_at timestamptz);
+create table if not exists public.notification_log (id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade, sent_at timestamptz not null default now(),
+  kind text not null check (kind in ('dagelijks','terugkom','laatste','test')), low_energy boolean not null default false, status int, opened_at timestamptz);
+create table if not exists public.planning_events (id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade, created_at timestamptz not null default now(),
+  item_date date, category text, forecast int, phase text,
+  action text not null check (action in ('agenda_gekoppeld','voorstel_getoond','verplaatst','genegeerd','categorie_aangepast','taak_toegevoegd','export')));
+-- (zelfde RLS-lus als hierboven voor push_subscriptions, notification_log, planning_events)
+
+-- Geheimen (VAPID-sleutel, cron-geheim) staan in Supabase Vault, alleen leesbaar voor de server:
+create or replace function public.luna_geheim(naam text) returns text language sql security definer set search_path = '' as $$
+  select decrypted_secret from vault.decrypted_secrets where name = naam limit 1 $$;
+revoke all on function public.luna_geheim(text) from public, anon, authenticated;
+grant execute on function public.luna_geheim(text) to service_role;
+-- Elk uur (minuut 1) roept pg_cron de functie luna-herinneringen aan:
+-- select cron.schedule('luna-herinneringen-elk-uur', '1 * * * *', $$ select net.http_post(url := '.../functions/v1/luna-herinneringen',
+--   headers := jsonb_build_object('Content-Type','application/json','x-cron-secret', public.luna_geheim('luna_cron_secret')), body := '{}'::jsonb) $$);

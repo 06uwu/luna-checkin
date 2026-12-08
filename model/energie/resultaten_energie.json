@@ -1,0 +1,164 @@
+{
+  "vrouwen_met_duidelijke_pms_dip": 22,
+  "methoden_bij_die_vrouwen": {
+    "A": {
+      "mae": 9.2,
+      "dip_gevonden": 0
+    },
+    "B": {
+      "mae": 9.6,
+      "dip_gevonden": 0
+    },
+    "C": {
+      "mae": 9.5,
+      "dip_gevonden": 7
+    },
+    "D": {
+      "mae": 9.1,
+      "dip_gevonden": 1
+    },
+    "E": {
+      "mae": 8.8,
+      "dip_gevonden": 5
+    },
+    "F": {
+      "mae": 9.4,
+      "dip_gevonden": 7
+    }
+  },
+  "n_voorspellingen": 9915,
+  "n_vrouwen": 40,
+  "methoden": {
+    "A": {
+      "mae": 8.9,
+      "dip_gevonden": 0,
+      "vals_alarm": 0
+    },
+    "B": {
+      "mae": 9.5,
+      "dip_gevonden": 9,
+      "vals_alarm": 90
+    },
+    "C": {
+      "mae": 9.2,
+      "dip_gevonden": 11,
+      "vals_alarm": 88
+    },
+    "D": {
+      "mae": 8.9,
+      "dip_gevonden": 2,
+      "vals_alarm": 88
+    },
+    "E": {
+      "mae": 8.7,
+      "dip_gevonden": 3,
+      "vals_alarm": 85
+    },
+    "F": {
+      "mae": 9.1,
+      "dip_gevonden": 11,
+      "vals_alarm": 87
+    }
+  },
+  "mae_per_aantal_cycli": {
+    "0": {
+      "A": 9.9,
+      "B": 10.5,
+      "C": 10.5,
+      "D": 9.9,
+      "E": 10.0,
+      "F": 10.5
+    },
+    "1": {
+      "A": 8.9,
+      "B": 9.4,
+      "C": 9.3,
+      "D": 8.8,
+      "E": 8.8,
+      "F": 9.2
+    },
+    "2": {
+      "A": 8.9,
+      "B": 9.5,
+      "C": 9.1,
+      "D": 8.8,
+      "E": 8.7,
+      "F": 9.1
+    },
+    "3": {
+      "A": 8.7,
+      "B": 9.3,
+      "C": 9.0,
+      "D": 8.6,
+      "E": 8.5,
+      "F": 8.9
+    },
+    "4": {
+      "A": 8.9,
+      "B": 9.6,
+      "C": 9.2,
+      "D": 8.9,
+      "E": 8.7,
+      "F": 9.1
+    }
+  },
+  "echte_energie_per_fase": {
+    "foll": 65.8,
+    "lut": 65.1,
+    "men": 65.8,
+    "men1": 67.0,
+    "ovu": 65.3,
+    "pms": 61.4
+  },
+  "fase_effect": {
+    "men1": -12,
+    "men": -6,
+    "foll": 4,
+    "ovu": 5,
+    "lut": -1,
+    "pms": -9
+  },
+  "K": 4,
+  "zwaarste_2_dagen_gevonden_pct": {
+    "B": 28,
+    "C": 31,
+    "D": 32,
+    "E": 32,
+    "gok": 29
+  },
+  "zwaarste_2_dagen_bij_pms_dip_vrouwen_pct": {
+    "B": 29,
+    "C": 32,
+    "D": 33,
+    "E": 33,
+    "gok": 29
+  },
+  "let_op_dagen": {
+    "B": {
+      "op_tijd_gewaarschuwd": 93,
+      "waarschuwing_klopte": 39,
+      "waarschuwingen_per_week": 2.8
+    },
+    "C": {
+      "op_tijd_gewaarschuwd": 74,
+      "waarschuwing_klopte": 41,
+      "waarschuwingen_per_week": 2.0
+    },
+    "D": {
+      "op_tijd_gewaarschuwd": 32,
+      "waarschuwing_klopte": 47,
+      "waarschuwingen_per_week": 0.6
+    },
+    "E": {
+      "op_tijd_gewaarschuwd": 55,
+      "waarschuwing_klopte": 63,
+      "waarschuwingen_per_week": 0.4
+    },
+    "F": {
+      "op_tijd_gewaarschuwd": 73,
+      "waarschuwing_klopte": 42,
+      "waarschuwingen_per_week": 1.8
+    },
+    "echte_dip_dag_voor_menstruatie": -11.6
+  }
+}
