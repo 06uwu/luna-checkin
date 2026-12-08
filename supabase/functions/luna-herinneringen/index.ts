@@ -39,14 +39,15 @@ const TEKST = {
   terugkom: ["Fijn als je weer even invult 🌙", "Geen zorgen dat je een paar dagen hebt gemist. Vandaag weer meedoen kan gewoon."],
   laatste: ["Ik laat je even met rust 💛", "Ik stuur je geen herinneringen meer tot je zelf weer een check-in doet. Je bent altijd welkom."],
   test: ["Zo ziet mijn herinnering eruit 🌙", "Tik hierop om naar je check-in te gaan."],
+  rust: ["Je rustmoment is klaar 🌿", "Ik heb je taak vastgehouden en alvast een beginnetje gemaakt. Kijk maar wanneer je er klaar voor bent."],
 };
 
-async function stuur(userId: string, kind: keyof typeof TEKST | "dagelijks", laag: boolean) {
+async function stuur(userId: string, kind: keyof typeof TEKST | "dagelijks", laag: boolean, extraUrl = "") {
   const { data: subs } = await admin.from("push_subscriptions").select("*").eq("user_id", userId);
   if (!subs?.length) return { verzonden: 0 };
   const sleutel = kind === "dagelijks" && laag ? "dagelijks_laag" : kind;
   const { data: log } = await admin.from("notification_log").insert({ user_id: userId, kind, low_energy: laag }).select("id").single();
-  const url = `${APP}?n=${log?.id ?? ""}&start=${laag ? "snel" : "checkin"}`;
+  const url = extraUrl ? `${APP}?n=${log?.id ?? ""}&${extraUrl}` : `${APP}?n=${log?.id ?? ""}&start=${laag ? "snel" : "checkin"}`;
   let best = 0;
   for (const s of subs) {
     let status = 0;
@@ -89,6 +90,18 @@ async function uurJob() {
   return { datum, uur, uit };
 }
 
+// rustmomenten die voorbij zijn: één melding "je rustmoment is klaar" (pg_cron roept dit elke minuut aan als er iets klaarstaat)
+async function rustJob() {
+  const { data } = await admin.from("rest_sessions").select("id, user_id").is("ended_at", null).is("notified_at", null)
+    .lte("ends_at", new Date().toISOString()).limit(50);
+  const uit: unknown[] = [];
+  for (const r of data ?? []) {
+    await admin.from("rest_sessions").update({ notified_at: new Date().toISOString() }).eq("id", r.id);
+    uit.push({ rust: r.id, ...(await stuur(r.user_id, "rust", false, `rust=${r.id}`)) });
+  }
+  return { uit };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ fout: "alleen POST" }, 405);
@@ -98,7 +111,7 @@ Deno.serve(async (req) => {
     const cron = req.headers.get("x-cron-secret");
     if (cron) {
       if (cron !== await geheim("luna_cron_secret")) return json({ fout: "geen toegang" }, 401);
-      return json(await uurJob());
+      return json(body?.actie === "rust" ? await rustJob() : await uurJob());
     }
     // 2) testmelding naar jezelf (ingelogde gebruiker)
     const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");

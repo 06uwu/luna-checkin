@@ -192,3 +192,13 @@ grant execute on function public.luna_geheim(text) to service_role;
 -- Elk uur (minuut 1) roept pg_cron de functie luna-herinneringen aan:
 -- select cron.schedule('luna-herinneringen-elk-uur', '1 * * * *', $$ select net.http_post(url := '.../functions/v1/luna-herinneringen',
 --   headers := jsonb_build_object('Content-Type','application/json','x-cron-secret', public.luna_geheim('luna_cron_secret')), body := '{}'::jsonb) $$);
+
+-- 9. Rustmomenten ("ik ga rusten" → taak vastleggen → agent → debrief), dec 2026 ----------
+-- De taaktekst zelf blijft op de telefoon; hier alleen duur, energie ervoor/erna en uitkomst.
+create table if not exists public.rest_sessions (id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade, started_at timestamptz not null default now(),
+  planned_minutes int not null check (planned_minutes between 1 and 120), ends_at timestamptz not null, ended_at timestamptz,
+  energy_before int check (energy_before between 0 and 100), energy_after int check (energy_after between 0 and 100),
+  task_captured boolean not null default false, task_category text, beginnetje_bron text check (beginnetje_bron in ('ai','ingebouwd')),
+  outcome text check (outcome in ('verder','later','gestopt')), notified_at timestamptz);
+-- RLS zoals hierboven. pg_cron 'luna-rust-elke-minuut' stuurt een melding als een rustmoment voorbij is.

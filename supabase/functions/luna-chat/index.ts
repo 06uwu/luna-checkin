@@ -34,6 +34,26 @@ Antwoord ALLEEN met geldige JSON, zonder tekst eromheen, in deze vorm:
 - "klachten": klachten die de gebruiker in haar LAATSTE bericht noemt als iets wat ze NU (vandaag) heeft. Alleen uit deze lijst: ${KLACHTEN.join(", ")}. Leeg als ze alleen een algemene vraag stelt.
 - "vervolgvragen": 2 of 3 korte vragen (max 8 woorden) die de gebruiker jou hierna zou kunnen stellen, in haar woorden (ik-vorm).`;
 
+// Agent-taak tijdens een rustmoment: maak alvast een beginnetje zodat het verdergaan makkelijker is.
+const BEGIN = `Je bent Luna, een AI-agent in een cyclus-app. De gebruiker is moe en neemt even rust van haar taak achter de laptop.
+Jij maakt intussen een klein beginnetje, zodat verdergaan straks makkelijk is. Je doet niets namens haar (geen mails versturen, niets inleveren).
+Nederlands, je/jij, kort en concreet. Verzin geen feiten over haar werk: gebruik alleen wat ze vertelt, en zet [haakjes] waar zij iets moet invullen.
+Antwoord ALLEEN met geldige JSON: {"stappen": ["...", "..."], "beginnetje": "..."}
+- "stappen": 3 tot 5 kleine, haalbare stappen om verder te gaan (max 12 woorden per stap), de eerste stap is de makkelijkste.
+- "beginnetje": een eerste opzet die ze kan gebruiken (bijv. een opzet van een mail, een indeling van een presentatie of verslag, of een korte checklist). Max 120 woorden.`;
+
+async function vraagClaude(sleutel: string, system: string, messages: { role: "user" | "assistant"; content: string }[], max = 500) {
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": sleutel, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: Deno.env.get("LUNA_MODEL") || "claude-haiku-5-5", max_tokens: max, system, messages }),
+  });
+  if (!r.ok) throw new Error(`AI gaf fout ${r.status}`);
+  const data = await r.json();
+  const tekst: string = (data?.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("").trim();
+  return JSON.parse(tekst.slice(tekst.indexOf("{"), tekst.lastIndexOf("}") + 1));
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ fout: "alleen POST" }, 405);
@@ -43,6 +63,14 @@ Deno.serve(async (req) => {
 
   let body: any;
   try { body = await req.json(); } catch { return json({ fout: "ongeldige invoer" }, 400); }
+  if (body?.modus === "beginnetje") {
+    const taak = String(body?.taak ?? "").slice(0, 200), gebleven = String(body?.gebleven ?? "").slice(0, 600), volgende = String(body?.volgende ?? "").slice(0, 300);
+    if (!taak) return json({ fout: "geen taak" }, 400);
+    try {
+      const uit = await vraagClaude(sleutel, BEGIN, [{ role: "user", content: `Taak: ${taak}\nSoort taak: ${String(body?.soort ?? "")}\nWaar ik gebleven was: ${gebleven || "(niet ingevuld)"}\nVolgende stap volgens mij: ${volgende || "(niet ingevuld)"}` }], 600);
+      return json({ stappen: (Array.isArray(uit.stappen) ? uit.stappen : []).map(String).slice(0, 5), beginnetje: String(uit.beginnetje ?? "").slice(0, 1200) });
+    } catch (_e) { return json({ geen_ai: true }); }
+  }
   const vraag = String(body?.vraag ?? "").slice(0, 600).trim();
   if (!vraag) return json({ fout: "lege vraag" }, 400);
   const context = String(body?.context ?? "").slice(0, 1500);

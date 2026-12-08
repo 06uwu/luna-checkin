@@ -266,6 +266,21 @@ const db = {
     if (DEMO){ const all = LS.get("planning_log", []); all.push({ ...row, created_at:new Date().toISOString() }); LS.set("planning_log", all.slice(-300)); return; }
     sb.from("planning_events").insert({ ...row, user_id:uid }).then(()=>{}, ()=>{});
   },
+  async startRust(uid, row){
+    if (DEMO){ const all = LS.get("rust_log", []); const id = all.length + 1; all.push({ id, ...row, started_at:new Date().toISOString() }); LS.set("rust_log", all); return id; }
+    const { data, error } = await sb.from("rest_sessions").insert({ ...row, user_id:uid }).select("id").single(); if (error) throw error; return data.id;
+  },
+  async eindRust(id, row){
+    if (!id) return;
+    if (DEMO){ LS.set("rust_log", LS.get("rust_log", []).map(r => r.id === id ? { ...r, ...row } : r)); return; }
+    const { error } = await sb.from("rest_sessions").update(row).eq("id", id); if (error) throw error;
+  },
+  async agentBeginnetje(body){
+    if (DEMO) return null;
+    const { data, error } = await sb.functions.invoke("luna-chat", { body });
+    if (error || !data || data.geen_ai || !Array.isArray(data.stappen) || !data.stappen.length) return null;
+    return data;
+  },
   async agendaOphalen(url){
     if (DEMO) throw new Error("In de demo-modus kan ik geen link ophalen. Kies een .ics-bestand.");
     const { data, error } = await sb.functions.invoke("luna-agenda", { body:{ url } });
@@ -325,7 +340,7 @@ const db = {
   },
   async exportAll(uid){
     if (DEMO) return { profile:LS.get("profile",null), consent:LS.get("consent",null), checkins:LS.get("checkins",[]), message_ratings:LS.get("ratings",[]), chat_messages:LS.get("chat",[]), symptom_logs:LS.get("slogs",[]), wearable_data:[] };
-    const [p,c,ch,w,mr,cm,sl,ps,nl,pe] = await Promise.all([
+    const [p,c,ch,w,mr,cm,sl,ps,nl,pe,rs] = await Promise.all([
       sb.from("profiles").select("*").eq("user_id",uid),
       sb.from("consents").select("*").eq("user_id",uid),
       sb.from("checkins").select("*").eq("user_id",uid).order("date"),
@@ -335,14 +350,15 @@ const db = {
       sb.from("symptom_logs").select("*").eq("user_id",uid).order("date"),
       sb.from("push_subscriptions").select("created_at,last_ok_at,user_agent").eq("user_id",uid),
       sb.from("notification_log").select("*").eq("user_id",uid).order("sent_at"),
-      sb.from("planning_events").select("*").eq("user_id",uid).order("created_at") ]);
-    for (const r of [p,c,ch,w,mr,cm,sl,ps,nl,pe]) if (r.error) throw r.error;
+      sb.from("planning_events").select("*").eq("user_id",uid).order("created_at"),
+      sb.from("rest_sessions").select("*").eq("user_id",uid).order("started_at") ]);
+    for (const r of [p,c,ch,w,mr,cm,sl,ps,nl,pe,rs]) if (r.error) throw r.error;
     return { profile:p.data[0]??null, consents:c.data, checkins:ch.data, message_ratings:mr.data, chat_messages:cm.data, symptom_logs:sl.data,
-      herinneringen:{ telefoons:ps.data, verstuurd:nl.data }, planning_logboek:pe.data, wearable_data:w.data };
+      herinneringen:{ telefoons:ps.data, verstuurd:nl.data }, planning_logboek:pe.data, rustmomenten:rs.data, wearable_data:w.data };
   },
   async deleteAll(uid){
-    if (DEMO){ ["profile","consent","checkins","ratings","chat","slogs","planning_log","demo_user"].forEach(k=>LS.set(k,null)); return; }
-    for (const t of ["checkins","message_ratings","chat_messages","symptom_logs","push_subscriptions","notification_log","planning_events","wearable_data","profiles"]){
+    if (DEMO){ ["profile","consent","checkins","ratings","chat","slogs","planning_log","rust_log","rust_actief","demo_user"].forEach(k=>LS.set(k,null)); return; }
+    for (const t of ["checkins","message_ratings","chat_messages","symptom_logs","push_subscriptions","notification_log","planning_events","rest_sessions","wearable_data","profiles"]){
       const { error } = await sb.from(t).delete().eq("user_id", uid); if (error) throw error;
     }
     const { error } = await sb.from("consents").update({ withdrawn_at:new Date().toISOString() }).eq("user_id", uid);
@@ -829,11 +845,12 @@ async function start(){
   try { await db.init(); } catch(e){ $app.innerHTML = `<div class="card"><p class="error">Kan geen verbinding maken met de database. Controleer je internet en probeer opnieuw.</p></div>`; return; }
   S.user = await db.user();
   // geopend via een herinnering? (?n=<id>&start=checkin|snel)
-  const q = new URLSearchParams(location.search), nId = q.get("n"), startMet = q.get("start");
-  if (nId || startMet) history.replaceState(null, "", location.pathname);
+  const q = new URLSearchParams(location.search), nId = q.get("n"), startMet = q.get("start"), rustId = q.get("rust");
+  if (nId || startMet || rustId) history.replaceState(null, "", location.pathname);
   if ("serviceWorker" in navigator && !DEMO) navigator.serviceWorker.register("sw.js").catch(()=>{});
   await route();
   if (S.user && nId) db.logOpen(+nId).catch(()=>{});
+  if (S.user && S.profile && (rustId || (RUST.get() && RUST.get().ends <= Date.now()))) return RUST.get() ? viewDebrief() : null;
   if (S.user && S.profile && startMet && !S.list.some(c => c.date === today())) viewCheckin(today(), null, { snel: startMet === "snel" });
 }
 async function route(){
@@ -967,6 +984,9 @@ function viewHome(){
                     <button class="btn secondary" id="go" style="margin-top:10px">Hele check-in</button>`
                   : `<button class="btn accent" id="go">Start check-in</button>`}
     ${missedY ? `<button class="btn secondary" id="goY" style="margin-top:10px">Gisteren vergeten? Vul hem alsnog in</button>` : ""}
+    ${RUST.get() ? `<button class="btn" id="rust" style="margin-top:10px;background:var(--sage)">🌿 Je rustmoment loopt nog</button>`
+      : `<button class="btn secondary" id="rust" style="margin-top:10px">😮‍💨 Ik ben moe, ik ga even rusten</button>
+         ${laag ? `<p class="small muted" style="text-align:center;margin:6px 0 0">Op dagen zoals vandaag helpt een korte pauze vaak meer dan doorzetten.</p>` : ""}`}
     <button class="card tipcard" id="tip"><span class="av">${mascotSVG(70)}</span>
       <span class="t"><span class="lab">Luna's tip</span><span style="display:block">${esc(tipVanDeDag())}</span>
       <span class="go">💬 Tik om met me te praten</span></span></button>
@@ -984,6 +1004,7 @@ function viewHome(){
   document.getElementById("goY")?.addEventListener("click", () => viewCheckin(y));
   document.getElementById("tip").onclick = () => { S.tab = "chat"; route(); };
   document.getElementById("snel")?.addEventListener("click", () => viewCheckin(t, null, { snel:true }));
+  document.getElementById("rust").onclick = () => viewRust();
   document.getElementById("herin")?.addEventListener("click", () => viewReminders("home"));
   document.getElementById("herinweg")?.addEventListener("click", () => { LS.set("herinnering_weg", true); viewHome(); });
 }
@@ -1551,9 +1572,14 @@ function viewPlanning(){
     </div>`;
   };
   const inz = fNu ? INZICHT[fNu.key] : null;
+  const plan = heeftIets ? planVoorstellen(voorsp, items) : [];
   $app.innerHTML = `${demoBanner()}<h1>Planning</h1>
     <div class="card tipcard" style="cursor:default"><span class="av">${mascotSVG(voorsp[0].waarde)}</span>
       <span class="t"><span class="lab">Luna</span><span style="display:block">${esc(lunaZegt)}</span></span></div>
+    <button class="btn secondary" id="rust">${RUST.get() ? "🌿 Je rustmoment loopt nog" : "😮‍💨 Ik ben moe, ik ga even rusten"}</button>
+    ${plan.length ? `<div class="card"><b>💡 Luna's voorstellen voor deze week</b>
+      ${plan.map((v,i) => `<div style="padding:10px 0;border-top:${i?"1px solid var(--line)":"0"}"><div class="small">${v.e} ${esc(v.tekst)}</div>
+        <div class="row" style="margin-top:8px"><button class="btn" data-plan="${i}" style="padding:9px 12px;font-size:15px">${v.knop}</button><button class="btn secondary" data-planweg="${i}" style="padding:9px 12px;font-size:15px">Nee, dank je</button></div></div>`).join("")}</div>` : ""}
     ${!heeftIets ? `<div class="card"><b>📅 Koppel je agenda</b>
         <p class="small muted" style="margin-top:6px">Dan zie ik je afspraken naast je verwachte energie, en kan ik voorstellen om iets te schuiven. Ik kan je echte agenda niet aanpassen: ik maak een kopie in Luna waarin jij kunt schuiven.</p>
         <label class="field" for="url">Privé iCal-link van je agenda</label>
@@ -1577,6 +1603,10 @@ function viewPlanning(){
       <p class="small" style="margin-top:10px">${esc(DENKVERMOGEN)}</p><p class="small muted">Bron: ${esc(DENK_BRON)}</p></div>` : ""}
     ${heeftAgenda ? `<p class="small muted" style="text-align:center">Agenda ververst: ${LS.get("agenda_ververst") ? new Date(LS.get("agenda_ververst")).toLocaleString("nl-NL",{weekday:"short",hour:"2-digit",minute:"2-digit"}) : "–"} · <button class="link small" id="ontkoppel">ontkoppelen</button></p>` : ""}`;
 
+  document.getElementById("rust").onclick = () => viewRust();
+  $app.querySelectorAll("[data-plan]").forEach(b => b.onclick = () => { const v = plan[+b.dataset.plan]; v.doe(); const w = LS.get("plan_weg", {}); w[v.key] = 1; LS.set("plan_weg", w); toast("Gedaan 🌿"); viewPlanning(); });
+  $app.querySelectorAll("[data-planweg]").forEach(b => b.onclick = () => { const v = plan[+b.dataset.planweg]; const w = LS.get("plan_weg", {}); w[v.key] = 1; LS.set("plan_weg", w);
+    db.planningEvent(S.user.id, { action:"genegeerd", category:v.key.split("|")[0] }); viewPlanning(); });
   const fout = m => { const e = document.getElementById("err"); if (e){ e.textContent = m; e.classList.remove("hidden"); } else toast(m); };
   const naKoppelen = async () => { try{ await db.giveConsent(S.user.id, "agenda-v1"); }catch{} db.planningEvent(S.user.id, { action:"agenda_gekoppeld" }); viewPlanning(); };
   document.getElementById("hoe")?.addEventListener("click", () => document.getElementById("hoeuitleg").classList.toggle("hidden"));
@@ -1660,6 +1690,217 @@ function nieuweTaak(){
   markeer();
 }
 
+/* ---------- 5f. Rustmoment: "ik ga rusten" → taak vastleggen → agent maakt beginnetje → debrief ----------
+   Hart van de hoofdvraag: rustmoment voorstellen, onafgemaakte taak vastleggen, daarna helpen verder te gaan. */
+const RUST_IDEEEN = {
+  men1:["Ga even liggen met een kruik op je buik","Drink een kop thee, laptop dicht"],
+  men:["Ga even liggen met een kruik","Korte wandeling, rustig tempo"],
+  pms:["Even naar buiten, daglicht helpt","Ogen dicht, 4 tellen in en 6 tellen uit"],
+  standaard:["Even naar buiten lopen","Water halen en uitrekken","Ogen dicht, niets op een scherm"]
+};
+function rustDuurAdvies(e){ return e == null ? 20 : e < 30 ? 30 : e < 50 ? 20 : 10; }
+/* ingebouwde agent: splitst de taak in kleine stappen en maakt een eerste opzet */
+function ingebouwdBeginnetje(taak, soort, gebleven, volgende){
+  const t = taak.toLowerCase(); let stappen, opzet;
+  if (/presentatie|pitch|demo|verdediging/.test(t)){
+    stappen = ["Schrijf in één zin wat mensen moeten onthouden", "Kies 3 hoofdpunten", "Geef elk punt één dia-titel", "Zoek bij één punt een voorbeeld of plaatje"];
+    opzet = `Kernboodschap: [in één zin]\n\nDia 1 – Titel + waarom dit belangrijk is\nDia 2 – [hoofdpunt 1]\nDia 3 – [hoofdpunt 2]\nDia 4 – [hoofdpunt 3]\nDia 5 – Wat ik van jullie vraag / afsluiting`;
+  } else if (/mail|bericht|reageren|antwoord/.test(t)){
+    stappen = ["Bepaal in één zin wat je wilt bereiken", "Schrijf de vraag of het verzoek op", "Lees één keer terug en verstuur"];
+    opzet = `Onderwerp: [kort en duidelijk]\n\nHoi [naam],\n\n[Waarom ik je mail, in één zin.]\n\n[Wat ik van je vraag of wil laten weten.]\n\n[Wanneer ik iets terug wil horen.]\n\nGroetjes,\n[jouw naam]`;
+  } else if (/verslag|essay|schrijven|tekst|rapport|biografie|rationale|scriptie/.test(t)){
+    stappen = ["Lees de laatste alinea terug", "Schrijf 3 kopjes voor wat nog moet", "Vul het makkelijkste kopje eerst, slordig mag"];
+    opzet = `Wat er nog moet:\n1. [kopje] – [kernzin]\n2. [kopje] – [kernzin]\n3. [kopje] – [kernzin]\n\nEerste zin om mee te beginnen: "In dit deel laat ik zien dat …"`;
+  } else if (/ontwerp|design|figma|schets|prototype|wireframe/.test(t)){
+    stappen = ["Bekijk je laatste versie 2 minuten zonder iets te veranderen", "Noteer 3 dingen die nog niet kloppen", "Pak het kleinste punt eerst"];
+    opzet = `Checklist:\n☐ [punt 1 dat nog niet klopt]\n☐ [punt 2]\n☐ [punt 3]\n☐ Screenshot maken voor je proces`;
+  } else {
+    stappen = ["Lees terug waar je gebleven was", "Doe één kleine stap van 10 minuten", "Check daarna even bij jezelf: gaat het nog?"];
+    opzet = `Taak: ${taak}\n☐ [kleine stap 1]\n☐ [kleine stap 2]\n☐ [kleine stap 3]`;
+  }
+  if (volgende) stappen = [volgende, ...stappen.slice(0, 3)];
+  if (gebleven) opzet = `Je was gebleven bij: ${gebleven}\n\n` + opzet;
+  return { stappen, beginnetje: opzet, bron:"ingebouwd" };
+}
+const RUST = { get(){ return LS.get("rust_actief", null); }, set(v){ LS.set("rust_actief", v); } };
+
+function viewRust(){
+  setTabs(false);
+  const actief = RUST.get();
+  if (actief) return actief.ends <= Date.now() ? viewDebrief() : viewRustTimer();
+  const vandaagItems = AG.alle().filter(it => it.date === today() && it.soort !== "rustig");
+  const laatsteE = S.list.find(c => c.date === today())?.energy ?? null;
+  const st = { taak:"", soort:"overig", gebleven:"", volgende:"", energie: laatsteE ?? 35, stap:1, minuten:null, agent:true };
+  function render(){
+    let body, q;
+    if (st.stap === 1){
+      q = "Even rust. Ik hou je taak vast. Waar was je mee bezig?";
+      body = `${vandaagItems.length ? `<div class="chips" style="margin-bottom:8px">${vandaagItems.map(it => `<button class="chip ${st.taak===it.title?"sel":""}" data-t="${esc(it.title)}" data-s="${it.soort}">${SOORTEN[it.soort].e} ${esc(it.title)}</button>`).join("")}</div>` : ""}
+        <input id="taak" type="text" placeholder="Bijv. verslag hoofdstuk 3" value="${esc(st.taak)}">
+        <label class="field" for="gebl">Waar was je gebleven?</label>
+        <textarea id="gebl" style="min-height:70px" placeholder="Bijv. halverwege de inleiding, bron van Lin moet er nog in">${esc(st.gebleven)}</textarea>
+        <label class="field" for="volg">Wat is straks de eerste kleine stap? <span class="muted small">(mag leeg)</span></label>
+        <input id="volg" type="text" placeholder="Bijv. de laatste alinea teruglezen" value="${esc(st.volgende)}">
+        <label class="field">Hoeveel energie heb je nu?</label>
+        <input type="range" id="en" min="0" max="100" value="${st.energie}"><div class="range-labels"><span>🪫 leeg</span><span id="ev">${st.energie}</span><span>vol ⚡</span></div>`;
+    } else {
+      const adv = rustDuurAdvies(st.energie); st.minuten ??= adv;
+      const f = faseOp(today()), ideeen = RUST_IDEEEN[f?.key] || RUST_IDEEEN.standaard;
+      q = `Neem ${adv} minuten. Ik zorg dat je straks makkelijk verder kunt.`;
+      body = `<label class="field" style="margin-top:0">Hoe lang?</label>
+        <div class="choices" style="grid-template-columns:repeat(3,1fr)">${[10,20,30].map(m => `<button class="choice ${st.minuten===m?"sel":""}" data-m="${m}"><span class="emo" style="font-size:22px">${m}</span><span class="lbl">min${m===adv?" · advies":""}</span></button>`).join("")}</div>
+        <p class="small muted" style="margin-top:10px">Idee: ${ideeen.map(esc).join(" · ")}</p>
+        <div class="checkline"><input type="checkbox" id="ag" ${st.agent?"checked":""}><label for="ag"><b>Laat Luna alvast een beginnetje maken.</b><br><span class="small muted">Ik splits je taak in kleine stappen en maak een eerste opzet. Ik verstuur of lever niets in namens jou.${DEMO ? "" : " Hiervoor gaat je taakomschrijving naar de AI-dienst (zonder je naam)."}</span></label></div>`;
+    }
+    $app.innerHTML = `${demoBanner()}
+      <div class="row" style="align-items:center"><button class="link" id="cancel" style="flex:none">✕ Toch niet</button>
+        <span class="small muted" style="text-align:right">Rustmoment ${st.stap}/2</span></div>
+      ${mascot(q, Math.min(st.energie, 40))}
+      <div class="card">${body}</div>
+      <div class="stepnav">${st.stap>1?`<button class="btn secondary" id="back">Terug</button>`:""}
+        <button class="btn accent" id="next" ${st.stap===1 && !st.taak.trim() ? "disabled" : ""}>${st.stap===1 ? "Volgende" : "Start rustmoment"}</button></div>`;
+    document.getElementById("cancel").onclick = () => route();
+    document.getElementById("back")?.addEventListener("click", () => { st.stap = 1; render(); });
+    const nb = document.getElementById("next");
+    if (st.stap === 1){
+      const tk = document.getElementById("taak");
+      tk.oninput = () => { st.taak = tk.value; st.soort = soortVan(tk.value); nb.disabled = !tk.value.trim(); };
+      document.getElementById("gebl").oninput = e => st.gebleven = e.target.value;
+      document.getElementById("volg").oninput = e => st.volgende = e.target.value;
+      const en = document.getElementById("en");
+      en.oninput = () => { st.energie = +en.value; document.getElementById("ev").textContent = en.value; $app.querySelector(".mascot-slot").innerHTML = mascotSVG(Math.min(st.energie, 40)); };
+      $app.querySelectorAll(".chip[data-t]").forEach(c => c.onclick = () => { st.taak = c.dataset.t; st.soort = c.dataset.s; render(); });
+      nb.onclick = () => { st.stap = 2; render(); };
+    } else {
+      $app.querySelectorAll(".choice[data-m]").forEach(c => c.onclick = () => { st.minuten = +c.dataset.m; render(); });
+      document.getElementById("ag").onchange = e => st.agent = e.target.checked;
+      nb.onclick = async () => {
+        nb.disabled = true; nb.textContent = "Even vastleggen…";
+        const ends = Date.now() + st.minuten * 60e3;
+        let dbId = null;
+        try { dbId = await db.startRust(S.user.id, { planned_minutes:st.minuten, ends_at:new Date(ends).toISOString(), energy_before:st.energie, task_captured:true, task_category:st.soort }); } catch {}
+        const sessie = { id:dbId, taak:st.taak.trim(), soort:st.soort, gebleven:st.gebleven.trim(), volgende:st.volgende.trim(), minuten:st.minuten, start:Date.now(), ends, energie:st.energie, agent:st.agent, beginnetje:null };
+        RUST.set(sessie);
+        if ("Notification" in window && Notification.permission === "default" && !DEMO) { try{ await Notification.requestPermission(); }catch{} }
+        if (st.agent) maakBeginnetje(sessie);     // de agent werkt terwijl jij rust
+        viewRustTimer();
+      };
+    }
+  }
+  render();
+}
+async function maakBeginnetje(sessie){
+  let uit = null;
+  try { uit = await db.agentBeginnetje({ modus:"beginnetje", taak:sessie.taak, soort:sessie.soort, gebleven:sessie.gebleven, volgende:sessie.volgende }); } catch {}
+  const b = uit ? { ...uit, bron:"ai" } : ingebouwdBeginnetje(sessie.taak, sessie.soort, sessie.gebleven, sessie.volgende);
+  const nu = RUST.get(); if (nu && nu.start === sessie.start){ nu.beginnetje = b; RUST.set(nu); }
+}
+let rustTik = null;
+function viewRustTimer(){
+  setTabs(false);
+  const s = RUST.get(); if (!s) return route();
+  clearInterval(rustTik);
+  const tik = () => {
+    const rest = Math.max(0, s.ends - Date.now());
+    const el = document.getElementById("klok"); if (!el){ clearInterval(rustTik); return; }
+    el.textContent = `${Math.floor(rest/60000)}:${pad(Math.floor(rest/1000)%60)}`;
+    const b = RUST.get()?.beginnetje;
+    document.getElementById("agst").textContent = !s.agent ? "" : b ? "✓ Ik heb alvast een beginnetje voor je klaargezet." : "Ik maak intussen een beginnetje voor je taak…";
+    if (rest <= 0){ clearInterval(rustTik); try{ navigator.vibrate?.(200); }catch{} viewDebrief(); }
+  };
+  $app.innerHTML = `${demoBanner()}
+    ${mascot("Laptop dicht, even niets. Ik hou je taak vast. 🌿", 5)}
+    <div class="card" style="text-align:center">
+      <div id="klok" style="font-size:54px;font-weight:700;letter-spacing:1px">–</div>
+      <p class="small muted">Je taak: <b>${esc(s.taak)}</b></p>
+      <p class="small" id="agst" style="color:#2F6B52"></p>
+      <p class="small muted">Je krijgt een melding als je rustmoment klaar is${DEMO ? "" : " (als meldingen aanstaan)"}. Je mag deze app gewoon sluiten.</p>
+    </div>
+    <button class="btn secondary" id="terug">Ik ben er al weer</button>`;
+  document.getElementById("terug").onclick = () => { clearInterval(rustTik); viewDebrief(); };
+  tik(); rustTik = setInterval(tik, 1000);
+}
+function viewDebrief(){
+  setTabs(false);
+  const s = RUST.get(); if (!s) return route();
+  if (s.agent && !s.beginnetje){ s.beginnetje = ingebouwdBeginnetje(s.taak, s.soort, s.gebleven, s.volgende); RUST.set(s); }
+  const b = s.beginnetje;
+  const geduurd = Math.max(1, Math.round((Date.now() - s.start) / 60000));
+  let energie = s.energie;
+  $app.innerHTML = `${demoBanner()}
+    ${mascot(`Welkom terug! Je hebt ${geduurd} ${geduurd === 1 ? "minuut" : "minuten"} rust genomen. 💛`, 60)}
+    <div class="card"><b>Debrief</b>
+      <div class="stat"><span>Je was bezig met</span><b style="text-align:right">${esc(s.taak)}</b></div>
+      ${s.gebleven ? `<div class="stat" style="display:block"><span class="small muted">Je was gebleven bij</span><div>${esc(s.gebleven)}</div></div>` : ""}
+    </div>
+    ${b ? `<div class="card"><b>Zo kun je verder</b> <span class="small muted">(${b.bron === "ai" ? "gemaakt door Luna's AI" : "Luna's ingebouwde hulp"})</span>
+      <div style="margin-top:8px">${b.stappen.map((x,i) => `<label class="checkline" style="margin:8px 0"><input type="checkbox"><span>${i===0?"<b>Eerst:</b> ":""}${esc(x)}</span></label>`).join("")}</div>
+      ${b.beginnetje ? `<p class="small muted" style="margin:12px 0 4px">Beginnetje (pas het gerust aan):</p>
+        <textarea id="opzet" style="min-height:150px;font-size:15px">${esc(b.beginnetje)}</textarea>
+        <button class="btn secondary" id="kopieer" style="margin-top:8px">Kopiëren</button>` : ""}
+    </div>` : ""}
+    <div class="card"><label class="field" style="margin-top:0">Hoe voel je je nu?</label>
+      <input type="range" id="en" min="0" max="100" value="${energie}"><div class="range-labels"><span>🪫 leeg</span><span id="ev">${energie}</span><span>vol ⚡</span></div></div>
+    <button class="btn accent" id="verder">Ik ga verder</button>
+    <button class="btn secondary" id="later" style="margin-top:10px">Nog te moe: plan het later in</button>
+    <button class="link small" id="stop" style="display:block;margin:12px auto 0;color:var(--muted)">Ik stop voor vandaag</button>`;
+  const en = document.getElementById("en");
+  en.oninput = () => { energie = +en.value; document.getElementById("ev").textContent = en.value; $app.querySelector(".mascot-slot").innerHTML = mascotSVG(energie); };
+  document.getElementById("kopieer")?.addEventListener("click", async () => { try{ await navigator.clipboard.writeText(document.getElementById("opzet").value); toast("Gekopieerd"); }catch{ toast("Kopiëren lukte niet, selecteer de tekst zelf"); } });
+  const klaar = async (uitkomst) => {
+    try{ await db.eindRust(s.id, { ended_at:new Date().toISOString(), energy_after:energie, outcome:uitkomst, beginnetje_bron:b?.bron ?? null }); }catch{}
+    RUST.set(null);
+  };
+  document.getElementById("verder").onclick = async () => { await klaar("verder"); toast("Succes! Neem gerust nog een rustmoment als het nodig is."); S.tab="home"; route(); };
+  document.getElementById("stop").onclick = async () => {
+    await klaar("gestopt");
+    LS.set("agenda_eigen", [...AG.eigen(), { id:"eigen-" + Date.now(), title:s.taak, date:addDays(today(),1), time:null, duur:60, soort:s.soort, bron:"eigen", notitie:s.gebleven }]);
+    toast("Goed dat je naar jezelf luistert. Ik heb je taak op morgen gezet."); S.tab="planning"; route(); };
+  document.getElementById("later").onclick = async () => {
+    await klaar("later");
+    const r = voorspellingReeks(today(), 7).filter(v => v.datum > today() && !v.letOp).sort((a,b) => b.waarde - a.waarde);
+    const dag = r[0]?.datum || addDays(today(), 1);
+    LS.set("agenda_eigen", [...AG.eigen(), { id:"eigen-" + Date.now(), title:s.taak, date:dag, time:null, duur:60, soort:s.soort, bron:"eigen", notitie:s.gebleven }]);
+    db.planningEvent(S.user.id, { item_date:dag, category:s.soort, forecast:r[0]?.waarde, phase:r[0]?.f?.key, action:"taak_toegevoegd" });
+    toast(`Ingepland op ${nlDate(dag,{weekday:"long"})}, je beste dag deze week.`); S.tab="planning"; route(); };
+}
+
+/* ---------- Luna's planvoorstellen voor de week (anders plannen op basis van energie) ---------- */
+function planVoorstellen(voorsp, items){
+  const uit = [], weg = LS.get("plan_weg", {});
+  const naam = d => nlDate(d, {weekday:"long"});
+  const toekomst = voorsp.filter(v => v.datum > today());
+  const beste = [...toekomst].filter(v => !v.letOp).sort((a,b) => b.waarde - a.waarde)[0];
+  const letop = voorsp.filter(v => v.letOp && !v.ingevuld);
+  // 1. rustmoment inplannen op 'let op'-dagen en drukke dagen
+  for (const v of voorsp){
+    const dagItems = items.filter(it => it.date === v.datum);
+    const druk = dagItems.filter(it => it.soort !== "rustig").length >= 3;
+    if ((v.letOp || druk) && !dagItems.some(it => it.soort === "rustig")){
+      const bezet = dagItems.filter(it => it.time).map(it => it.time);
+      const tijd = ["15:00","14:00","16:00","13:00"].find(t => !bezet.some(b => b.slice(0,2) === t.slice(0,2))) || "15:00";
+      const duur = v.letOp ? 20 : 15;
+      uit.push({ key:`rust|${v.datum}`, e:"🌿", tekst:`Plan ${v.datum===today()?"vandaag":naam(v.datum)} om ${tijd} een rustmoment van ${duur} minuten${v.letOp ? ", je energie is dan waarschijnlijk lager" : ", je hebt die dag veel op je planning"}.`,
+        knop:"Inplannen", doe(){ LS.set("agenda_eigen", [...AG.eigen(), { id:"eigen-rust-" + Date.now(), title:`🌿 Rustmoment (${duur} min)`, date:v.datum, time:tijd, duur, soort:"rustig", bron:"eigen" }]);
+          db.planningEvent(S.user.id, { item_date:v.datum, category:"rustig", forecast:v.waarde, phase:v.f?.key, action:"rustblok_toegevoegd" }); } });
+    }
+  }
+  // 2. eigen zware/creatieve taak naar je beste dag
+  if (beste) for (const it of items.filter(it => it.bron === "eigen" && ["intensief","creatief"].includes(it.soort) && it.date !== beste.datum)){
+    const v = voorsp.find(x => x.datum === it.date); if (!v || beste.waarde - v.waarde < 6) continue;
+    uit.push({ key:`beste|${it.id}`, e:"⚡", tekst:`Zet “${it.title}” op ${naam(beste.datum)}: dan verwacht ik de meeste energie deze week (${beste.waarde}).`,
+      knop:"Verplaatsen", doe(){ AG.zetAanp(it.id, { date:beste.datum }); db.planningEvent(S.user.id, { item_date:it.date, category:it.soort, forecast:beste.waarde, phase:beste.f?.key, action:"voorstel_geaccepteerd" }); } });
+  }
+  // 3. detailwerk naar een 'let op'-dag, zodat je goede dagen vrij blijven
+  const lo = letop.find(v => v.datum > today());
+  if (lo) for (const it of items.filter(it => it.bron === "eigen" && it.soort === "detail" && !voorsp.find(x => x.datum === it.date)?.letOp)){
+    uit.push({ key:`detail|${it.id}`, e:"📋", tekst:`“${it.title}” kan prima met minder energie. Zet het op ${naam(lo.datum)}, dan houd je ${naam(it.date)} vrij voor zwaarder werk.`,
+      knop:"Verplaatsen", doe(){ AG.zetAanp(it.id, { date:lo.datum }); db.planningEvent(S.user.id, { item_date:it.date, category:it.soort, forecast:lo.waarde, phase:lo.f?.key, action:"voorstel_geaccepteerd" }); } });
+  }
+  // 4. vandaag een 'let op'-dag met iets zwaars? rustmoment klaarzetten
+  return uit.filter(x => !weg[x.key]).slice(0, 4);
+}
+
 /* ---------- 6. Geschiedenis ---------- */
 function viewHistory(){
   setTabs(true);
@@ -1712,6 +1953,7 @@ function viewMyData(){
         <li>Welke berichtstijl je fijn vindt in de berichtentest</li>
         <li>Je chat met Luna, en klachten die je via de chat hebt toegevoegd</li>
         <li>Als je herinneringen aanzet: het meldingsadres van je telefoon, je tijdstip, en wanneer je een melding kreeg en of je erop tikte</li>
+        <li>Rustmomenten: hoe lang, je energie ervoor en erna, en of je daarna verderging. Wat je taak was blijft op je telefoon (alleen als je de AI een beginnetje laat maken, gaat de omschrijving naar de AI-dienst).</li>
         <li>Planning: alleen dát je iets verplaatst of toevoegt en welk soort taak het is. Je agenda zelf (titels, tijden) blijft op je telefoon.</li>
         <li>Hoe lang het invullen duurde (om de app sneller te maken)</li>
         <li>Later, als je dat wilt: hartslag en temperatuur van de Apple Watch</li>
@@ -1747,7 +1989,7 @@ function viewMyData(){
   document.getElementById("del").onclick = async () => {
     const b = document.getElementById("del");
     if (b.dataset.sure !== "1"){ b.dataset.sure="1"; b.textContent="Weet je het zeker? Tik nogmaals om alles te verwijderen"; return; }
-    try{ await db.deleteAll(S.user.id); ["agenda_bron","agenda_items","agenda_eigen","agenda_aanp","agenda_genegeerd","agenda_gelogd","agenda_ververst"].forEach(k => LS.set(k, null)); await db.signOut(); S.user=null; S.tab="home"; toast("Je gegevens zijn verwijderd"); route(); }
+    try{ await db.deleteAll(S.user.id); ["agenda_bron","agenda_items","agenda_eigen","agenda_aanp","agenda_genegeerd","agenda_gelogd","agenda_ververst","plan_weg","rust_actief"].forEach(k => LS.set(k, null)); await db.signOut(); S.user=null; S.tab="home"; toast("Je gegevens zijn verwijderd"); route(); }
     catch(e){ toast("Mislukt: "+e.message); }
   };
   document.getElementById("out").onclick = async () => { await db.signOut(); S.user=null; S.tab="home"; route(); };
