@@ -2,7 +2,7 @@
 // 1) live-signaal: telt hoe lang je achter elkaar actief bent (alleen tijd, niet wát je doet)
 //    en geeft een zacht seintje als je lang zonder pauze werkt;
 // 2) rustmoment: houdt je taak en tabbladen vast, laat de agent een beginnetje maken, en meldt als de rust klaar is.
-import { opslag, api, sessie, log, energieVandaag, beginnetje } from "./shared.js";
+import { opslag, api, sessie, log, energieVandaag, beginnetje, soortVan, schoneTitel, rustDuurAdvies } from "./shared.js";
 
 const PAUZE_MIN = 5;              // zo lang niets doen telt als pauze
 const STANDAARD_DREMPEL = 90;     // minuten werken zonder pauze voor een seintje
@@ -31,6 +31,8 @@ chrome.idle.onStateChanged.addListener(async (staat) => {
     werk.start = Date.now(); werk.pauze = false;    // na een pauze begint de teller opnieuw
   }
   await opslag.set("werk", werk);
+  // terug achter je laptop na je rustmoment? dan staat je debrief meteen voor je klaar
+  if (staat === "active") { const r = await opslag.get("rust"); if (r && r.ends <= Date.now()) openRustTab(); }
 });
 let energieCache = { t: 0, v: null };
 async function energie() {
@@ -60,7 +62,7 @@ chrome.notifications.onButtonClicked.addListener(async (id, knop) => {
   chrome.notifications.clear(id);
   if (id === "seintje") {
     const werk = await opslag.get("werk"); const min = Math.round((Date.now() - werk.start) / 60000);
-    if (knop === 0) { log("seintje_rust", min); chrome.tabs.create({ url: chrome.runtime.getURL("rust.html?nieuw=1") }); }
+    if (knop === 0) { log("seintje_rust", min); snelStart({}); }       // één tik: meteen rusten
     else { log("seintje_later", min); werk.uitstelTot = Date.now() + 20 * 60000; werk.laatsteSeintje = 0; await opslag.set("werk", werk); }
   }
   if (id === "rustklaar") openRustTab();
@@ -82,10 +84,32 @@ async function rustKlaar() {
     message: "Ik heb je taak vastgehouden. Kijk maar wanneer je er klaar voor bent.", priority: 2 });
   chrome.runtime.sendMessage({ type: "rustKlaar" }).catch(() => {});
 }
-chrome.runtime.onMessage.addListener((msg, _s, antwoord) => {
-  (async () => {
-    if (msg.type === "startRust") {
-      const d = msg.data, ends = Date.now() + d.minuten * 60000;
+/* één tik: Luna zoekt zelf uit waar je mee bezig was */
+async function snelStart({ tabId = null }) {
+  const inst = (await opslag.get("instellingen")) ?? {};
+  const [actief] = tabId ? [await chrome.tabs.get(tabId).catch(() => null)] : await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const alle = actief ? await chrome.tabs.query({ windowId: actief.windowId }) : [];
+  const tabs = alle.filter((x) => x.url && /^https?:/.test(x.url)).map((x) => ({ id: x.id, url: x.url, titel: x.title, icoon: x.favIconUrl || "" }));
+  let tekst = "", tekstSoort = "geen";
+  if (actief?.id && /^https?:/.test(actief.url || "") && inst.meelezen !== false) {
+    try {
+      const [r] = await chrome.scripting.executeScript({ target: { tabId: actief.id }, func: () => {
+        const sel = String(getSelection()?.toString() || "").trim();
+        if (sel) return { soort: "selectie", tekst: sel };
+        const el = document.querySelector("main, article, [role=main], .notion-page-content") || document.body;
+        return { soort: "pagina", tekst: (el?.innerText || "").trim() };
+      } });
+      if (r?.result?.tekst) { tekst = r.result.tekst.slice(-6000); tekstSoort = r.result.soort; }
+    } catch {}   // geen toegang (bijv. na een seintje): dan alleen titel en tabbladen
+  }
+  const e = await energieVandaag();
+  const taak = schoneTitel(actief?.title || "") || "Mijn werk";
+  return startRust({ taak, soort: soortVan(taak), gebleven: "", volgende: "", energie: e?.energie ?? null,
+    minuten: rustDuurAdvies(e?.energie ?? null), agent: true, tekst, tekstSoort, tabs, wegzetten: false, snel: true });
+}
+
+async function startRust(d) {
+      const ends = Date.now() + d.minuten * 60000;
       const r = { ...d, start: Date.now(), ends, beginnetje: null, id: null };
       // database: alleen duur, energie en soort taak (geen titels, tabbladen of tekst)
       try {
@@ -109,6 +133,14 @@ chrome.runtime.onMessage.addListener((msg, _s, antwoord) => {
         const nu = await opslag.get("rust"); if (nu && nu.start === r.start) { nu.beginnetje = b; await opslag.set("rust", nu); }
         chrome.runtime.sendMessage({ type: "beginnetjeKlaar" }).catch(() => {});
       }
+}
+
+chrome.runtime.onMessage.addListener((msg, _s, antwoord) => {
+  (async () => {
+    if (msg.type === "startRust") { startRust(msg.data); antwoord({ ok: true }); }
+    if (msg.type === "snelStart") { snelStart({ tabId: msg.tabId }); antwoord({ ok: true }); }
+    if (msg.type === "notitie") {
+      const r = await opslag.get("rust"); if (r) { Object.assign(r, msg.data, { opnieuw: true }); await opslag.set("rust", r); }
       antwoord({ ok: true });
     }
     if (msg.type === "eindRust") {

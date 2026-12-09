@@ -1,5 +1,5 @@
 // Rust-scherm: timer tijdens het rusten, daarna de debrief met je taak, tabbladen en het beginnetje.
-import { opslag, esc, mascotSVG, pad, ingebouwdBeginnetje } from "./shared.js";
+import { opslag, esc, mascotSVG, pad, ingebouwdBeginnetje, beginnetje } from "./shared.js";
 import { toonFormulier, werkTabs } from "./formulier.js";
 const app = document.getElementById("app");
 let tik = null;
@@ -26,6 +26,10 @@ function toonTimer(r) {
     <div class="ademen" title="Adem mee: in als de bol groter wordt, uit als hij kleiner wordt"></div>
     <p class="small muted" style="text-align:center">Adem mee met het bolletje: 4 tellen in, 6 tellen uit.</p>
     <p class="small" id="agst" style="text-align:center;color:#2F6B52"></p>
+    <details class="card" style="max-width:440px;margin:14px auto 0"><summary class="small" style="cursor:pointer">Iets onthouden voor straks? <span class="muted">(hoeft niet)</span></summary>
+      <label class="field" for="tk">Waar was je mee bezig?</label><input id="tk" type="text" value="${esc(r.taak)}">
+      <label class="field" for="gb">Waar was je gebleven?</label><textarea id="gb" placeholder="Bijv. halverwege de inleiding">${esc(r.gebleven || "")}</textarea>
+    </details>
     <p class="small muted" style="text-align:center">${r.tabs?.length ? `${r.tabs.length === 1 ? "Je tabblad" : `${r.tabs.length} tabbladen`} ${r.wegzetten ? (r.tabs.length === 1 ? "staat even weg" : "staan even weg") : (r.tabs.length === 1 ? "wordt vastgehouden" : "worden vastgehouden")}. ` : ""}Je krijgt een melding als je rust klaar is.</p>
     <button class="btn secondary" id="terug" style="max-width:260px;margin:18px auto 0">Ik ben er al weer</button>`;
   const update = async () => {
@@ -37,43 +41,55 @@ function toonTimer(r) {
     if (rest <= 0) { clearInterval(tik); toonDebrief(nu); }
   };
   document.getElementById("terug").onclick = async () => { clearInterval(tik); toonDebrief(await opslag.get("rust")); };
+  const notitie = () => chrome.runtime.sendMessage({ type: "notitie", data: { taak: document.getElementById("tk").value.trim() || r.taak, gebleven: document.getElementById("gb").value.trim() } });
+  document.getElementById("tk").onchange = notitie; document.getElementById("gb").onchange = notitie;
   update(); tik = setInterval(update, 1000);
 }
 
-function toonDebrief(r) {
+async function toonDebrief(r) {
   clearInterval(tik);
   document.title = "Welkom terug – Luna";
-  const b = r.beginnetje || (r.agent ? ingebouwdBeginnetje(r.taak, r.soort, r.gebleven, r.volgende, r.tekst) : null);
   const min = Math.max(1, Math.round((Date.now() - r.start) / 60000));
-  let energie = r.energie;
+  let energie = null;
+  // heb je tijdens de rust nog iets aangevuld? dan maakt de agent het beginnetje opnieuw
+  let b = r.beginnetje;
+  if (r.agent && (!b || r.opnieuw)) {
+    app.innerHTML = `<div class="groot">${mascotSVG(50)}</div><p style="text-align:center">Even je beginnetje klaarzetten…</p>`;
+    b = await beginnetje({ taak: r.taak, soort: r.soort, gebleven: r.gebleven, volgende: r.volgende, tekst: r.tekst }).catch(() => ingebouwdBeginnetje(r.taak, r.soort, r.gebleven, r.volgende, r.tekst));
+    r.beginnetje = b; r.opnieuw = false; await opslag.set("rust", r);
+  }
+  const eerste = b?.stappen?.[0];
   app.innerHTML = `<div class="bubble groot">Welkom terug! Je hebt ${min} ${min === 1 ? "minuut" : "minuten"} rust genomen. 💛</div>
     <div class="groot">${mascotSVG(60)}</div>
-    <div class="card"><b>Debrief</b>
-      <div class="stat"><span>Je was bezig met</span><b style="text-align:right">${esc(r.taak)}</b></div>
-      ${r.gebleven ? `<div class="stat" style="display:block"><span class="small muted">Je was gebleven bij</span><div>${esc(r.gebleven)}</div></div>` : ""}
-      ${r.tabs?.length ? `<div class="stat" style="display:block"><span class="small muted">Je tabbladen</span>
-        <ul class="tabs">${r.tabs.map((t, i) => `<li>${t.icoon ? `<img src="${esc(t.icoon)}" alt="">` : "•"} <a href="#" data-tab="${i}">${esc(t.titel || t.url)}</a></li>`).join("")}</ul></div>` : ""}
+    <div class="card" style="text-align:center">
+      <div class="small muted">Je was bezig met</div><div style="font-size:19px;font-weight:700">${esc(r.taak)}</div>
+      ${r.gebleven ? `<div class="small muted" style="margin-top:6px">gebleven bij: ${esc(r.gebleven)}</div>` : ""}
+      ${eerste ? `<div class="why" style="font-size:16px;color:var(--ink);background:var(--sage-soft);margin-top:12px">👉 ${esc(eerste)}</div>` : ""}
     </div>
-    ${b ? `<div class="card"><b>Zo kun je verder</b> <span class="small muted">(${b.bron === "ai" ? "gemaakt door Luna's AI" : "Luna's ingebouwde hulp"})</span>
-      ${b.stappen.map((x, i) => `<label class="check"><input type="checkbox"><span>${i === 0 ? "<b>Eerst:</b> " : ""}${esc(x)}</span></label>`).join("")}
-      ${b.beginnetje ? `<p class="small muted" style="margin:10px 0 4px">Beginnetje (pas het gerust aan):</p><textarea id="opzet" style="min-height:160px">${esc(b.beginnetje)}</textarea>
-        <button class="btn secondary" id="kopieer" style="margin-top:8px">Kopiëren</button>` : ""}</div>` : ""}
-    <div class="card"><label class="field" style="margin-top:0">Hoe voel je je nu? <span class="muted small" id="ev">${energie}</span></label>
-      <input type="range" id="en" min="0" max="100" value="${energie}"></div>
-    <button class="btn accent" id="verder">${r.wegzetten && r.tabs?.length ? "Tabbladen terugzetten en verder" : "Ik ga verder"}</button>
-    <div class="row" style="margin-top:8px"><button class="btn secondary" id="later">Nog te moe: later</button><button class="btn secondary" id="stop">Stoppen voor vandaag</button></div>
-    <p class="small muted" style="text-align:center">Bij "later" en "stoppen" bewaar ik je taak en tabbladen in Luna (klik op Luna in je werkbalk).</p>`;
-  document.getElementById("en").oninput = (e) => { energie = +e.target.value; document.getElementById("ev").textContent = e.target.value; };
-  document.getElementById("kopieer")?.addEventListener("click", async () => {
-    await navigator.clipboard.writeText(document.getElementById("opzet").value); document.getElementById("kopieer").textContent = "Gekopieerd ✓"; });
+    <button class="btn accent" id="verder" style="padding:16px;font-size:18px">Ga verder</button>
+    <p class="small muted" style="text-align:center;margin:6px 0 0">${r.tabs?.length ? "Ik zet je werk terug" : ""}${b?.beginnetje ? `${r.tabs?.length ? " en " : "Ik "}zet het beginnetje op je klembord` : ""}.</p>
+    <div style="text-align:center;margin-top:14px"><span class="small muted">Hoe voel je je? </span>
+      ${[["😴", 25], ["🙂", 55], ["⚡", 85]].map(([e, v]) => `<button class="chip" data-e="${v}" style="font-size:18px">${e}</button>`).join(" ")}</div>
+    <details class="card" style="margin-top:16px"><summary style="cursor:pointer"><b>Meer</b> <span class="small muted">(alle stappen, beginnetje, later)</span></summary>
+      ${b ? `${b.stappen.map((x) => `<label class="check"><input type="checkbox"><span>${esc(x)}</span></label>`).join("")}
+        ${b.beginnetje ? `<textarea id="opzet" style="min-height:150px;margin-top:6px">${esc(b.beginnetje)}</textarea>` : ""}
+        <p class="small muted">${b.bron === "ai" ? "Gemaakt door Luna's AI" : "Luna's ingebouwde hulp"}</p>` : ""}
+      ${r.tabs?.length ? `<ul class="tabs">${r.tabs.map((t, i) => `<li>${t.icoon ? `<img src="${esc(t.icoon)}" alt="">` : "•"} <a href="#" data-tab="${i}">${esc(t.titel || t.url)}</a></li>`).join("")}</ul>` : ""}
+      <div class="row" style="margin-top:10px"><button class="btn secondary" id="later">Nog te moe: later</button><button class="btn secondary" id="stop">Stoppen voor vandaag</button></div>
+    </details>`;
+  app.querySelectorAll("[data-e]").forEach((k) => (k.onclick = () => { energie = +k.dataset.e; app.querySelectorAll("[data-e]").forEach((x) => x.classList.toggle("sel", x === k)); }));
   app.querySelectorAll("[data-tab]").forEach((a) => (a.onclick = async (e) => {
     e.preventDefault(); const t = r.tabs[+a.dataset.tab];
     try { if (!r.wegzetten) { await chrome.tabs.update(t.id, { active: true }); return; } } catch {}
     chrome.tabs.create({ url: t.url });
   }));
   const klaar = async (uitkomst) => {
+    if (uitkomst === "verder" && b?.beginnetje) { try { await navigator.clipboard.writeText(document.getElementById("opzet")?.value || b.beginnetje); } catch {} }
     await chrome.runtime.sendMessage({ type: "eindRust", uitkomst, energie, tabsTerug: uitkomst === "verder" });
-    if (uitkomst === "verder" && !r.wegzetten && r.tabs?.[0]) { try { await chrome.tabs.update(r.tabs[0].id, { active: true }); } catch {} }
+    if (uitkomst === "verder" && !r.wegzetten && r.tabs?.[0]) {
+      const actief = r.tabs.find((t) => t.titel && r.taak && t.titel.includes(r.taak)) || r.tabs[0];
+      try { await chrome.tabs.update(actief.id, { active: true }); } catch {}
+    }
     const tab = await chrome.tabs.getCurrent(); if (tab) chrome.tabs.remove(tab.id);
   };
   document.getElementById("verder").onclick = () => klaar("verder");

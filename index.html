@@ -987,6 +987,7 @@ function viewHome(){
     ${missedY ? `<button class="btn secondary" id="goY" style="margin-top:10px">Gisteren vergeten? Vul hem alsnog in</button>` : ""}
     ${RUST.get() ? `<button class="btn" id="rust" style="margin-top:10px;background:var(--sage)">🌿 Je rustmoment loopt nog</button>`
       : `<button class="btn secondary" id="rust" style="margin-top:10px">😮‍💨 Ik ben moe, ik ga even rusten</button>
+         <p class="small muted" style="text-align:center;margin:4px 0 0">Eén tik: ik hou je taak vast en maak een beginnetje.</p>
          ${laag ? `<p class="small muted" style="text-align:center;margin:6px 0 0">Op dagen zoals vandaag helpt een korte pauze vaak meer dan doorzetten.</p>` : ""}`}
     <button class="card tipcard" id="tip"><span class="av">${mascotSVG(70)}</span>
       <span class="t"><span class="lab">Luna's tip</span><span style="display:block">${esc(tipVanDeDag())}</span>
@@ -1769,96 +1770,35 @@ function ingebouwdBeginnetje(taak, soort, gebleven, volgende, tekst=""){
 }
 const RUST = { get(){ return LS.get("rust_actief", null); }, set(v){ LS.set("rust_actief", v); } };
 
-function viewRust(){
+/* één tik: Luna kiest zelf je taak (uit je planning), de duur (uit je energie) en start meteen */
+function huidigeTaak(){
+  const nu = new Date(), hhmm = `${pad(nu.getHours())}:${pad(nu.getMinutes())}`;
+  const vandaag = AG.alle().filter(it => it.date === today() && it.soort !== "rustig");
+  const bezig = vandaag.find(it => it.time && it.time <= hhmm && (() => { const d = new Date(`${today()}T${it.time}:00`); d.setMinutes(d.getMinutes() + (it.duur || 60)); return nu < d; })());
+  const it = bezig || vandaag.filter(x => !x.time).pop() || vandaag.find(x => x.time && x.time > hhmm);
+  return it ? { taak: it.title, soort: it.soort } : { taak: "Mijn werk", soort: "overig" };
+}
+async function viewRust(){
   setTabs(false);
   const actief = RUST.get();
   if (actief) return actief.ends <= Date.now() ? viewDebrief() : viewRustTimer();
-  const vandaagItems = AG.alle().filter(it => it.date === today() && it.soort !== "rustig");
-  const laatsteE = S.list.find(c => c.date === today())?.energy ?? null;
-  const st = { taak:"", soort:"overig", gebleven:"", volgende:"", energie: laatsteE ?? 35, stap:1, minuten:null, agent:true, tekst:"", tekstSoort:"geen", bestandNaam:"", toonDelen:false };
-  function render(){
-    let body, q;
-    if (st.stap === 1){
-      q = "Even rust. Ik hou je taak vast. Waar was je mee bezig?";
-      body = `${vandaagItems.length ? `<div class="chips" style="margin-bottom:8px">${vandaagItems.map(it => `<button class="chip ${st.taak===it.title?"sel":""}" data-t="${esc(it.title)}" data-s="${it.soort}">${SOORTEN[it.soort].e} ${esc(it.title)}</button>`).join("")}</div>` : ""}
-        <input id="taak" type="text" placeholder="Bijv. verslag hoofdstuk 3" value="${esc(st.taak)}">
-        <label class="field" for="gebl">Waar was je gebleven?</label>
-        <textarea id="gebl" style="min-height:70px" placeholder="Bijv. halverwege de inleiding, bron van Lin moet er nog in">${esc(st.gebleven)}</textarea>
-        <div style="margin-top:12px">${st.tekst
-          ? `<div class="why" style="margin:0">📎 ${st.bestandNaam ? esc(st.bestandNaam) : "Geplakte tekst"} · ${st.tekst.split(/\s+/).filter(Boolean).length} woorden. Luna leest mee om te zien waar je was. <button class="link small" id="tekstweg" style="padding:0">weghalen</button></div>`
-          : st.toonDelen ? `<label class="field" style="margin-top:0" for="plak">Plak een stuk van je werk</label>
-              <textarea id="plak" style="min-height:90px" placeholder="Bijv. de laatste alinea's van je verslag"></textarea>
-              <label class="btn secondary" style="margin-top:8px;text-align:center;cursor:pointer">Of kies een bestand (.docx, .txt)<input type="file" id="bestand" accept=".docx,.txt,.md" style="display:none"></label>
-              <p class="small muted" style="margin-top:6px">Alleen wat jij kiest, alleen voor dit rustmoment. Het wordt niet bewaard in de database. Deel geen gegevens van anderen.</p>
-              <p class="error hidden" id="bestfout"></p>`
-            : `<button class="link small" id="delen" style="padding:0">📎 Laat Luna meelezen in je werk (optioneel)</button>`}</div>
-        <label class="field" for="volg">Wat is straks de eerste kleine stap? <span class="muted small">(mag leeg)</span></label>
-        <input id="volg" type="text" placeholder="Bijv. de laatste alinea teruglezen" value="${esc(st.volgende)}">
-        <label class="field">Hoeveel energie heb je nu?</label>
-        <input type="range" id="en" min="0" max="100" value="${st.energie}"><div class="range-labels"><span>🪫 leeg</span><span id="ev">${st.energie}</span><span>vol ⚡</span></div>`;
-    } else {
-      const adv = rustDuurAdvies(st.energie); st.minuten ??= adv;
-      const f = faseOp(today()), ideeen = RUST_IDEEEN[f?.key] || RUST_IDEEEN.standaard;
-      q = `Neem ${adv} minuten. Ik zorg dat je straks makkelijk verder kunt.`;
-      body = `<label class="field" style="margin-top:0">Hoe lang?</label>
-        <div class="choices" style="grid-template-columns:repeat(3,1fr)">${[10,20,30].map(m => `<button class="choice ${st.minuten===m?"sel":""}" data-m="${m}"><span class="emo" style="font-size:22px">${m}</span><span class="lbl">min${m===adv?" · advies":""}</span></button>`).join("")}</div>
-        <p class="small muted" style="margin-top:10px">Idee: ${ideeen.map(esc).join(" · ")}</p>
-        <div class="checkline"><input type="checkbox" id="ag" ${st.agent?"checked":""}><label for="ag"><b>Laat Luna alvast een beginnetje maken.</b><br><span class="small muted">Ik splits je taak in kleine stappen en maak een eerste opzet. Ik verstuur of lever niets in namens jou.${DEMO ? "" : ` Hiervoor gaat je taakomschrijving${st.tekst ? " en de tekst die je deelde" : ""} naar de AI-dienst (zonder je naam).`}</span></label></div>`;
-    }
-    $app.innerHTML = `${demoBanner()}
-      <div class="row" style="align-items:center"><button class="link" id="cancel" style="flex:none">✕ Toch niet</button>
-        <span class="small muted" style="text-align:right">Rustmoment ${st.stap}/2</span></div>
-      ${mascot(q, Math.min(st.energie, 40))}
-      <div class="card">${body}</div>
-      <div class="stepnav">${st.stap>1?`<button class="btn secondary" id="back">Terug</button>`:""}
-        <button class="btn accent" id="next" ${st.stap===1 && !st.taak.trim() ? "disabled" : ""}>${st.stap===1 ? "Volgende" : "Start rustmoment"}</button></div>`;
-    document.getElementById("cancel").onclick = () => route();
-    document.getElementById("back")?.addEventListener("click", () => { st.stap = 1; render(); });
-    const nb = document.getElementById("next");
-    if (st.stap === 1){
-      const tk = document.getElementById("taak");
-      tk.oninput = () => { st.taak = tk.value; st.soort = soortVan(tk.value); nb.disabled = !tk.value.trim(); };
-      document.getElementById("gebl").oninput = e => st.gebleven = e.target.value;
-      document.getElementById("volg").oninput = e => st.volgende = e.target.value;
-      const en = document.getElementById("en");
-      en.oninput = () => { st.energie = +en.value; document.getElementById("ev").textContent = en.value; $app.querySelector(".mascot-slot").innerHTML = mascotSVG(Math.min(st.energie, 40)); };
-      $app.querySelectorAll(".chip[data-t]").forEach(c => c.onclick = () => { st.taak = c.dataset.t; st.soort = c.dataset.s; render(); });
-      document.getElementById("delen")?.addEventListener("click", () => { st.toonDelen = true; render(); });
-      document.getElementById("tekstweg")?.addEventListener("click", () => { st.tekst = ""; st.tekstSoort = "geen"; st.bestandNaam = ""; render(); });
-      document.getElementById("plak")?.addEventListener("change", e => { const v = e.target.value.trim(); if (v){ st.tekst = v.slice(-20000); st.tekstSoort = "geplakt"; st.bestandNaam = ""; render(); } });
-      document.getElementById("bestand")?.addEventListener("change", async e => {
-        const f = e.target.files?.[0]; if (!f) return;
-        try{ const v = await leesBestand(f); if (!v) throw new Error("Dit bestand lijkt leeg.");
-          st.tekst = v.slice(-20000); st.tekstSoort = "bestand"; st.bestandNaam = f.name;
-          if (!st.taak) { st.taak = f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " "); st.soort = soortVan(st.taak); }
-          render(); }
-        catch(err){ const el = document.getElementById("bestfout"); el.textContent = err.message; el.classList.remove("hidden"); } });
-      nb.onclick = () => { st.stap = 2; render(); };
-    } else {
-      $app.querySelectorAll(".choice[data-m]").forEach(c => c.onclick = () => { st.minuten = +c.dataset.m; render(); });
-      document.getElementById("ag").onchange = e => st.agent = e.target.checked;
-      nb.onclick = async () => {
-        nb.disabled = true; nb.textContent = "Even vastleggen…";
-        const ends = Date.now() + st.minuten * 60e3;
-        let dbId = null;
-        // ook een geplakte tekst die nog niet 'change' heeft gehad meenemen
-        const plak = document.getElementById("plak"); if (plak && plak.value.trim() && !st.tekst){ st.tekst = plak.value.trim().slice(-20000); st.tekstSoort = "geplakt"; }
-        try { dbId = await db.startRust(S.user.id, { planned_minutes:st.minuten, ends_at:new Date(ends).toISOString(), energy_before:st.energie, task_captured:true, task_category:st.soort, bron:"telefoon", tekst_gedeeld:st.tekstSoort }); } catch {}
-        const sessie = { id:dbId, taak:st.taak.trim(), soort:st.soort, gebleven:st.gebleven.trim(), volgende:st.volgende.trim(), minuten:st.minuten, start:Date.now(), ends, energie:st.energie, agent:st.agent, beginnetje:null, tekst:st.tekst };
-        RUST.set(sessie);
-        if ("Notification" in window && Notification.permission === "default" && !DEMO) { try{ await Notification.requestPermission(); }catch{} }
-        if (st.agent) maakBeginnetje(sessie);     // de agent werkt terwijl jij rust
-        viewRustTimer();
-      };
-    }
-  }
-  render();
+  const { taak, soort } = huidigeTaak();
+  const energie = S.list.find(c => c.date === today())?.energy ?? null;
+  const minuten = rustDuurAdvies(energie), ends = Date.now() + minuten * 60e3;
+  let dbId = null;
+  try { dbId = await db.startRust(S.user.id, { planned_minutes:minuten, ends_at:new Date(ends).toISOString(), energy_before:energie, task_captured:true, task_category:soort, bron:"telefoon", tekst_gedeeld:"geen" }); } catch {}
+  const sessie = { id:dbId, taak, soort, gebleven:"", volgende:"", minuten, start:Date.now(), ends, energie, agent:true, beginnetje:null, tekst:"" };
+  RUST.set(sessie);
+  if ("Notification" in window && Notification.permission === "default" && !DEMO) { try{ Notification.requestPermission(); }catch{} }
+  maakBeginnetje(sessie);
+  viewRustTimer();
 }
 async function maakBeginnetje(sessie){
   let uit = null;
   try { uit = await db.agentBeginnetje({ modus:"beginnetje", taak:sessie.taak, soort:sessie.soort, gebleven:sessie.gebleven, volgende:sessie.volgende, tekst:sessie.tekst || "" }); } catch {}
   const b = uit ? { ...uit, bron:"ai" } : ingebouwdBeginnetje(sessie.taak, sessie.soort, sessie.gebleven, sessie.volgende, sessie.tekst);
-  const nu = RUST.get(); if (nu && nu.start === sessie.start){ nu.beginnetje = b; RUST.set(nu); }
+  const nu = RUST.get(); if (nu && nu.start === sessie.start){ nu.beginnetje = b; nu.opnieuw = false; RUST.set(nu); }
+  return b;
 }
 let rustTik = null;
 function viewRustTimer(){
@@ -1866,68 +1806,87 @@ function viewRustTimer(){
   const s = RUST.get(); if (!s) return route();
   clearInterval(rustTik);
   const tik = () => {
-    const rest = Math.max(0, s.ends - Date.now());
+    const nu = RUST.get(); if (!nu){ clearInterval(rustTik); return; }
+    const rest = Math.max(0, nu.ends - Date.now());
     const el = document.getElementById("klok"); if (!el){ clearInterval(rustTik); return; }
     el.textContent = `${Math.floor(rest/60000)}:${pad(Math.floor(rest/1000)%60)}`;
-    const b = RUST.get()?.beginnetje;
-    document.getElementById("agst").textContent = !s.agent ? "" : b ? "✓ Ik heb alvast een beginnetje voor je klaargezet." : "Ik maak intussen een beginnetje voor je taak…";
     if (rest <= 0){ clearInterval(rustTik); try{ navigator.vibrate?.(200); }catch{} viewDebrief(); }
   };
   $app.innerHTML = `${demoBanner()}
-    ${mascot("Laptop dicht, even niets. Ik hou je taak vast. 🌿", 5)}
+    ${mascot(`Rust maar. Ik hou <b>${esc(s.taak)}</b> vast en maak een beginnetje. 🌿`, 5)}
     <div class="card" style="text-align:center">
       <div id="klok" style="font-size:54px;font-weight:700;letter-spacing:1px">–</div>
-      <p class="small muted">Je taak: <b>${esc(s.taak)}</b></p>
-      <p class="small" id="agst" style="color:#2F6B52"></p>
-      <p class="small muted">Je krijgt een melding als je rustmoment klaar is${DEMO ? "" : " (als meldingen aanstaan)"}. Je mag deze app gewoon sluiten.</p>
+      <p class="small muted" style="margin:4px 0 0">Laptop dicht, even niets op een scherm.${DEMO ? "" : " Je krijgt een melding als het klaar is."}</p>
     </div>
-    <button class="btn secondary" id="terug">Ik ben er al weer</button>`;
+    <details class="card"><summary class="small" style="cursor:pointer">Iets onthouden voor straks? <span class="muted">(hoeft niet)</span></summary>
+      <label class="field" for="tk">Waar was je mee bezig?</label><input id="tk" type="text" value="${esc(s.taak)}">
+      <label class="field" for="gb">Waar was je gebleven?</label><textarea id="gb" style="min-height:64px" placeholder="Bijv. halverwege de inleiding">${esc(s.gebleven)}</textarea>
+      <div style="margin-top:10px">${s.tekst ? `<p class="small muted">📎 Luna leest mee (${s.tekst.split(/\s+/).filter(Boolean).length} woorden).</p>` :
+        `<label class="btn secondary" style="text-align:center;cursor:pointer;font-size:15px;padding:10px">📎 Kies je bestand (.docx, .txt)<input type="file" id="bestand" accept=".docx,.txt,.md" style="display:none"></label>
+         <textarea id="plak" style="min-height:56px;margin-top:8px" placeholder="…of plak een stukje tekst"></textarea>`}</div>
+      <p class="error hidden" id="bestfout"></p>
+    </details>
+    <div class="row"><button class="btn secondary" id="terug">Ik ben er al weer</button></div>
+    <button class="link small" id="annuleer" style="display:block;margin:12px auto 0;color:var(--muted)">✕ Toch niet rusten</button>`;
+  const bewaar = (delta) => { const nu = RUST.get(); if (nu){ Object.assign(nu, delta, { opnieuw:true }); RUST.set(nu); } };
+  document.getElementById("tk").onchange = e => bewaar({ taak: e.target.value.trim() || s.taak, soort: soortVan(e.target.value) });
+  document.getElementById("gb").onchange = e => bewaar({ gebleven: e.target.value.trim() });
+  document.getElementById("plak")?.addEventListener("change", e => { const v = e.target.value.trim(); if (v) bewaar({ tekst: v.slice(-20000), tekstSoort:"geplakt" }); });
+  document.getElementById("bestand")?.addEventListener("change", async e => {
+    const f = e.target.files?.[0]; if (!f) return;
+    try { const v = await leesBestand(f); const nu = RUST.get();
+      bewaar({ tekst: v.slice(-20000), tekstSoort:"bestand", ...(nu?.taak === "Mijn werk" ? { taak: f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " "), soort: soortVan(f.name) } : {}) }); toast("Luna leest mee 📎"); viewRustTimer(); }
+    catch(err){ const el = document.getElementById("bestfout"); el.textContent = err.message; el.classList.remove("hidden"); } });
   document.getElementById("terug").onclick = () => { clearInterval(rustTik); viewDebrief(); };
+  document.getElementById("annuleer").onclick = async () => { clearInterval(rustTik); try{ await db.eindRust(s.id, { ended_at:new Date().toISOString() }); }catch{} RUST.set(null); route(); };
   tik(); rustTik = setInterval(tik, 1000);
 }
-function viewDebrief(){
+async function viewDebrief(){
   setTabs(false);
-  const s = RUST.get(); if (!s) return route();
-  if (s.agent && !s.beginnetje){ s.beginnetje = ingebouwdBeginnetje(s.taak, s.soort, s.gebleven, s.volgende, s.tekst); RUST.set(s); }
-  const b = s.beginnetje;
+  let s = RUST.get(); if (!s) return route();
+  let b = s.beginnetje;
+  if (!b || s.opnieuw){
+    $app.innerHTML = `${demoBanner()}${mascot("Even je beginnetje klaarzetten…", 50)}`;
+    b = await maakBeginnetje(s); s = RUST.get() || s;
+  }
   const geduurd = Math.max(1, Math.round((Date.now() - s.start) / 60000));
-  let energie = s.energie;
+  let energie = null;
   $app.innerHTML = `${demoBanner()}
     ${mascot(`Welkom terug! Je hebt ${geduurd} ${geduurd === 1 ? "minuut" : "minuten"} rust genomen. 💛`, 60)}
-    <div class="card"><b>Debrief</b>
-      <div class="stat"><span>Je was bezig met</span><b style="text-align:right">${esc(s.taak)}</b></div>
-      ${s.gebleven ? `<div class="stat" style="display:block"><span class="small muted">Je was gebleven bij</span><div>${esc(s.gebleven)}</div></div>` : ""}
+    <div class="card" style="text-align:center">
+      <div class="small muted">Je was bezig met</div><div style="font-size:20px;font-weight:700">${esc(s.taak)}</div>
+      ${s.gebleven ? `<div class="small muted" style="margin-top:4px">gebleven bij: ${esc(s.gebleven)}</div>` : ""}
+      ${b?.stappen?.[0] ? `<div class="why" style="font-size:16px;color:var(--ink);background:var(--sage-soft);margin-top:12px">👉 ${esc(b.stappen[0])}</div>` : ""}
     </div>
-    ${b ? `<div class="card"><b>Zo kun je verder</b> <span class="small muted">(${b.bron === "ai" ? "gemaakt door Luna's AI" : "Luna's ingebouwde hulp"})</span>
-      <div style="margin-top:8px">${b.stappen.map((x,i) => `<label class="checkline" style="margin:8px 0"><input type="checkbox"><span>${i===0?"<b>Eerst:</b> ":""}${esc(x)}</span></label>`).join("")}</div>
-      ${b.beginnetje ? `<p class="small muted" style="margin:12px 0 4px">Beginnetje (pas het gerust aan):</p>
-        <textarea id="opzet" style="min-height:150px;font-size:15px">${esc(b.beginnetje)}</textarea>
-        <button class="btn secondary" id="kopieer" style="margin-top:8px">Kopiëren</button>` : ""}
-    </div>` : ""}
-    <div class="card"><label class="field" style="margin-top:0">Hoe voel je je nu?</label>
-      <input type="range" id="en" min="0" max="100" value="${energie}"><div class="range-labels"><span>🪫 leeg</span><span id="ev">${energie}</span><span>vol ⚡</span></div></div>
-    <button class="btn accent" id="verder">Ik ga verder</button>
-    <button class="btn secondary" id="later" style="margin-top:10px">Nog te moe: plan het later in</button>
-    <button class="link small" id="stop" style="display:block;margin:12px auto 0;color:var(--muted)">Ik stop voor vandaag</button>`;
-  const en = document.getElementById("en");
-  en.oninput = () => { energie = +en.value; document.getElementById("ev").textContent = en.value; $app.querySelector(".mascot-slot").innerHTML = mascotSVG(energie); };
-  document.getElementById("kopieer")?.addEventListener("click", async () => { try{ await navigator.clipboard.writeText(document.getElementById("opzet").value); toast("Gekopieerd"); }catch{ toast("Kopiëren lukte niet, selecteer de tekst zelf"); } });
+    <button class="btn accent" id="verder" style="padding:16px;font-size:18px">Ga verder</button>
+    ${b?.beginnetje ? `<p class="small muted" style="text-align:center;margin:6px 0 0">Ik zet het beginnetje op je klembord.</p>` : ""}
+    <div style="text-align:center;margin-top:14px"><span class="small muted">Hoe voel je je? </span>
+      ${[["😴",25],["🙂",55],["⚡",85]].map(([e,v]) => `<button class="chip" data-e="${v}" style="font-size:18px">${e}</button>`).join(" ")}</div>
+    <details class="card" style="margin-top:16px"><summary style="cursor:pointer"><b>Meer</b> <span class="small muted">(alle stappen, beginnetje, later)</span></summary>
+      ${b ? `${b.stappen.map(x => `<label class="checkline" style="margin:8px 0"><input type="checkbox"><span>${esc(x)}</span></label>`).join("")}
+        ${b.beginnetje ? `<textarea id="opzet" style="min-height:140px;font-size:15px">${esc(b.beginnetje)}</textarea>` : ""}
+        <p class="small muted">${b.bron === "ai" ? "Gemaakt door Luna's AI" : "Luna's ingebouwde hulp"}</p>` : ""}
+      <div class="row" style="margin-top:10px"><button class="btn secondary" id="later">Nog te moe: later</button><button class="btn secondary" id="stop">Stoppen voor vandaag</button></div>
+    </details>`;
+  $app.querySelectorAll("[data-e]").forEach(k => k.onclick = () => { energie = +k.dataset.e; $app.querySelectorAll("[data-e]").forEach(x => x.classList.toggle("sel", x === k)); });
   const klaar = async (uitkomst) => {
-    try{ await db.eindRust(s.id, { ended_at:new Date().toISOString(), energy_after:energie, outcome:uitkomst, beginnetje_bron:b?.bron ?? null }); }catch{}
+    try{ await db.eindRust(s.id, { ended_at:new Date().toISOString(), energy_after:energie, outcome:uitkomst, beginnetje_bron:b?.bron ?? null, tekst_gedeeld:s.tekstSoort || "geen", task_category:s.soort }); }catch{}
     RUST.set(null);
   };
-  document.getElementById("verder").onclick = async () => { await klaar("verder"); toast("Succes! Neem gerust nog een rustmoment als het nodig is."); S.tab="home"; route(); };
+  document.getElementById("verder").onclick = async () => {
+    if (b?.beginnetje){ try{ await navigator.clipboard.writeText(document.getElementById("opzet")?.value || b.beginnetje); }catch{} }
+    await klaar("verder"); toast("Succes! 🌿"); S.tab = "home"; route(); };
   document.getElementById("stop").onclick = async () => {
     await klaar("gestopt");
     LS.set("agenda_eigen", [...AG.eigen(), { id:"eigen-" + Date.now(), title:s.taak, date:addDays(today(),1), time:null, duur:60, soort:s.soort, bron:"eigen", notitie:s.gebleven }]);
-    toast("Goed dat je naar jezelf luistert. Ik heb je taak op morgen gezet."); S.tab="planning"; route(); };
+    toast("Goed dat je naar jezelf luistert. Ik heb het op morgen gezet."); S.tab = "planning"; route(); };
   document.getElementById("later").onclick = async () => {
     await klaar("later");
     const r = voorspellingReeks(today(), 7).filter(v => v.datum > today() && !v.letOp).sort((a,b) => b.waarde - a.waarde);
     const dag = r[0]?.datum || addDays(today(), 1);
     LS.set("agenda_eigen", [...AG.eigen(), { id:"eigen-" + Date.now(), title:s.taak, date:dag, time:null, duur:60, soort:s.soort, bron:"eigen", notitie:s.gebleven }]);
     db.planningEvent(S.user.id, { item_date:dag, category:s.soort, forecast:r[0]?.waarde, phase:r[0]?.f?.key, action:"taak_toegevoegd" });
-    toast(`Ingepland op ${nlDate(dag,{weekday:"long"})}, je beste dag deze week.`); S.tab="planning"; route(); };
+    toast(`Ingepland op ${nlDate(dag,{weekday:"long"})}, je beste dag deze week.`); S.tab = "planning"; route(); };
 }
 
 /* rustmoment dat op de laptop is gestart (melding op de telefoon): de debrief staat op de laptop */

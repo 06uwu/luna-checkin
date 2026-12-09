@@ -83,6 +83,9 @@ export async function beginnetje({ taak, soort, gebleven, volgende, tekst }) {
   } catch {}
   return ingebouwdBeginnetje(taak, soort, gebleven, volgende, tekst);
 }
+export const schoneTitel = (t) => String(t || "")
+  .replace(/\s[-–|]\s(Google (Docs|Documenten|Spreadsheets|Presentaties|Sheets|Slides)|Figma|Canva|Notion|Microsoft Word|Word|Excel|PowerPoint|Gmail|Outlook|Miro|FigJam).*$/i, "")
+  .replace(/^\(\d+\)\s*/, "").trim().slice(0, 80);
 export function soortVan(t) {
   t = String(t || "").toLowerCase();
   if (/presentatie|pitch|tentamen|deadline|demo|verdediging/.test(t)) return "intensief";

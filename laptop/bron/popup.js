@@ -1,5 +1,5 @@
 // Pop-up van Luna op je laptop: inloggen, status, en "Ik ga rusten".
-import { opslag, sessie, inloggen, uitloggen, esc, mascotSVG, pad, APP_URL } from "./shared.js";
+import { opslag, sessie, inloggen, uitloggen, esc, mascotSVG, APP_URL, schoneTitel, rustDuurAdvies, energieVandaag } from "./shared.js";
 import { toonFormulier, werkTabs } from "./formulier.js";
 const app = document.getElementById("app");
 
@@ -17,12 +17,14 @@ async function start() {
       <div class="stat"><span>Achter elkaar aan het werk</span><b>${min} min</b></div>
       <div class="stat"><span>Seintje na lang werken</span><span><input type="checkbox" id="sj" ${inst?.seintjes !== false ? "checked" : ""}> na <input type="number" id="dr" value="${inst?.drempel ?? 90}" min="30" max="240" step="15" style="width:62px;padding:3px 6px"> min</span></div>
       <p class="small muted" style="margin:6px 0 0">Ik tel alleen hoelang je achter elkaar actief bent, niet wát je doet. Op dagen met weinig energie geef ik eerder een seintje (na 60 min).</p>
+      <div class="stat"><span>Meelezen met je tabblad als je gaat rusten</span><input type="checkbox" id="ml" ${inst?.meelezen !== false ? "checked" : ""}></div>
       <div class="stat"><span class="small muted">${s ? `Ingelogd als ${esc(s.email)}` : "Demo: niets wordt opgeslagen"}</span><button class="link small" id="uit">${s ? "uitloggen" : "inloggen"}</button></div>
     </div>`;
   document.getElementById("sj").onchange = (e) => opslag.set("instellingen", { ...(inst ?? {}), seintjes: e.target.checked, drempel: +document.getElementById("dr").value || 90 });
   document.getElementById("dr").onchange = (e) => opslag.set("instellingen", { ...(inst ?? {}), seintjes: document.getElementById("sj").checked, drempel: Math.max(30, +e.target.value || 90) });
   app.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => later[+b.dataset.open].tabs.forEach((t) => chrome.tabs.create({ url: t.url, active: false }))));
   app.querySelectorAll("[data-klaar]").forEach((b) => (b.onclick = async () => { later.splice(+b.dataset.klaar, 1); await opslag.set("later", later); start(); }));
+  document.getElementById("ml").onchange = async (e) => opslag.set("instellingen", { ...((await opslag.get("instellingen")) ?? {}), meelezen: e.target.checked });
   document.getElementById("uit").onclick = async () => { await uitloggen(); await opslag.weg("demo"); start(); };
   // wat je nu open hebt: titel van het actieve tabblad + wat je geselecteerd hebt (alleen dit moment, via activeTab)
   const [actief] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -33,7 +35,16 @@ async function start() {
       selectie = (r?.result || "").trim();
     }
   } catch {}
-  await toonFormulier(document.getElementById("form"), { selectie, tabs: await werkTabs(), actieveTitel: actief?.title || "" });
+  // één tik: Luna regelt de rest. Zelf invullen kan, maar hoeft niet.
+  const tabs = await werkTabs(), e = await energieVandaag(), minuten = rustDuurAdvies(e?.energie ?? null);
+  const titel = schoneTitel(actief?.title || "") || "je werk";
+  const form = document.getElementById("form");
+  form.innerHTML = `<div class="head">${mascotSVG(30)}<div class="bubble">Moe? Eén tik, dan neem ik het over. 🌿</div></div>
+    <button class="btn accent" id="snel" style="margin-top:12px;padding:16px;font-size:18px">Ik ga rusten</button>
+    <p class="small muted" style="margin:8px 2px 0">Ik hou <b>${esc(titel)}</b> vast${tabs.length > 1 ? ` en je ${tabs.length} tabbladen` : ""}, ${inst?.meelezen !== false ? "lees mee waar je was, " : ""}en maak een beginnetje. Rust: ${minuten} min${e?.energie != null ? " (op basis van je energie)" : ""}.</p>
+    <button class="link small" id="zelf" style="display:block;margin:8px auto 0">Liever zelf invullen</button>`;
+  document.getElementById("snel").onclick = async () => { document.getElementById("snel").disabled = true; await chrome.runtime.sendMessage({ type: "snelStart", tabId: actief?.id }); window.close(); };
+  document.getElementById("zelf").onclick = () => toonFormulier(form, { selectie, tabs, actieveTitel: actief?.title || "" });
 }
 
 function toonLogin() {
