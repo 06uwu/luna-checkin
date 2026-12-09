@@ -1,0 +1,64 @@
+// Pop-up van Luna op je laptop: inloggen, status, en "Ik ga rusten".
+import { opslag, sessie, inloggen, uitloggen, esc, mascotSVG, pad, APP_URL } from "./shared.js";
+import { toonFormulier, werkTabs } from "./formulier.js";
+const app = document.getElementById("app");
+
+async function start() {
+  const [s, rust, werk, inst, demo] = await Promise.all([sessie(), opslag.get("rust"), opslag.get("werk"), opslag.get("instellingen"), opslag.get("demo")]);
+  if (!s && !demo) return toonLogin();
+  if (rust) return toonLopend(rust);
+  const min = werk && !werk.pauze ? Math.round((Date.now() - werk.start) / 60000) : 0;
+  const later = (await opslag.get("later")) ?? [];
+  app.innerHTML = `${later.length ? `<div class="card" style="margin-top:0"><b>Voor later bewaard</b>${later.map((l, i) => `
+      <div class="stat" style="align-items:center"><span>${esc(l.taak)}${l.gebleven ? `<br><span class="small muted">gebleven bij: ${esc(l.gebleven).slice(0, 60)}</span>` : ""}</span>
+      <span style="white-space:nowrap">${l.tabs?.length ? `<button class="link small" data-open="${i}">tabbladen openen</button> · ` : ""}<button class="link small" data-klaar="${i}">klaar</button></span></div>`).join("")}</div>` : ""}
+    <div id="form"></div>
+    <div class="card" style="margin-top:12px">
+      <div class="stat"><span>Achter elkaar aan het werk</span><b>${min} min</b></div>
+      <div class="stat"><span>Seintje na lang werken</span><span><input type="checkbox" id="sj" ${inst?.seintjes !== false ? "checked" : ""}> na <input type="number" id="dr" value="${inst?.drempel ?? 90}" min="30" max="240" step="15" style="width:62px;padding:3px 6px"> min</span></div>
+      <p class="small muted" style="margin:6px 0 0">Ik tel alleen hoelang je achter elkaar actief bent, niet wát je doet. Op dagen met weinig energie geef ik eerder een seintje (na 60 min).</p>
+      <div class="stat"><span class="small muted">${s ? `Ingelogd als ${esc(s.email)}` : "Demo: niets wordt opgeslagen"}</span><button class="link small" id="uit">${s ? "uitloggen" : "inloggen"}</button></div>
+    </div>`;
+  document.getElementById("sj").onchange = (e) => opslag.set("instellingen", { ...(inst ?? {}), seintjes: e.target.checked, drempel: +document.getElementById("dr").value || 90 });
+  document.getElementById("dr").onchange = (e) => opslag.set("instellingen", { ...(inst ?? {}), seintjes: document.getElementById("sj").checked, drempel: Math.max(30, +e.target.value || 90) });
+  app.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => later[+b.dataset.open].tabs.forEach((t) => chrome.tabs.create({ url: t.url, active: false }))));
+  app.querySelectorAll("[data-klaar]").forEach((b) => (b.onclick = async () => { later.splice(+b.dataset.klaar, 1); await opslag.set("later", later); start(); }));
+  document.getElementById("uit").onclick = async () => { await uitloggen(); await opslag.weg("demo"); start(); };
+  // wat je nu open hebt: titel van het actieve tabblad + wat je geselecteerd hebt (alleen dit moment, via activeTab)
+  const [actief] = await chrome.tabs.query({ active: true, currentWindow: true });
+  let selectie = "";
+  try {
+    if (actief?.id && /^https?:/.test(actief.url || "")) {
+      const [r] = await chrome.scripting.executeScript({ target: { tabId: actief.id }, func: () => String(getSelection()?.toString() || "") });
+      selectie = (r?.result || "").trim();
+    }
+  } catch {}
+  await toonFormulier(document.getElementById("form"), { selectie, tabs: await werkTabs(), actieveTitel: actief?.title || "" });
+}
+
+function toonLogin() {
+  app.innerHTML = `<div class="head">${mascotSVG(70)}<div class="bubble">Hoi! Log in met je Luna-account, hetzelfde als op je telefoon.</div></div>
+    <label class="field" for="em">E-mail</label><input id="em" type="email" autocomplete="email">
+    <label class="field" for="pw">Wachtwoord</label><input id="pw" type="password" autocomplete="current-password">
+    <p class="error hidden" id="err"></p>
+    <button class="btn" id="in" style="margin-top:10px">Inloggen</button>
+    <button class="link small" id="demo" style="display:block;margin:10px auto 0">Eerst proberen zonder account</button>
+    <p class="small muted">Nog geen account? Maak er een in de app: <a href="${APP_URL}" target="_blank">Luna op je telefoon</a>.</p>`;
+  document.getElementById("in").onclick = async () => {
+    const b = document.getElementById("in"); b.disabled = true;
+    try { await inloggen(document.getElementById("em").value.trim(), document.getElementById("pw").value); start(); }
+    catch (e) { const el = document.getElementById("err"); el.textContent = e.message; el.classList.remove("hidden"); b.disabled = false; }
+  };
+  document.getElementById("demo").onclick = async () => { await opslag.set("demo", true); start(); };
+}
+
+function toonLopend(r) {
+  const rest = Math.max(0, r.ends - Date.now());
+  app.innerHTML = `<div class="head">${mascotSVG(5)}<div class="bubble">${rest ? `Je rustmoment loopt nog ${Math.ceil(rest / 60000)} min. Ik hou <b>${esc(r.taak)}</b> vast. 🌿` : "Je rustmoment is klaar. Je debrief staat klaar."}</div></div>
+    <button class="btn ${rest ? "secondary" : "sage"}" id="open" style="margin-top:12px">${rest ? "Naar het rust-scherm" : "Naar je debrief"}</button>`;
+  document.getElementById("open").onclick = async () => {
+    if (r.rustTab) { try { await chrome.tabs.update(r.rustTab, { active: true }); window.close(); return; } catch {} }
+    chrome.tabs.create({ url: chrome.runtime.getURL("rust.html") }); window.close();
+  };
+}
+start();

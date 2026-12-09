@@ -340,7 +340,7 @@ const db = {
   },
   async exportAll(uid){
     if (DEMO) return { profile:LS.get("profile",null), consent:LS.get("consent",null), checkins:LS.get("checkins",[]), message_ratings:LS.get("ratings",[]), chat_messages:LS.get("chat",[]), symptom_logs:LS.get("slogs",[]), wearable_data:[] };
-    const [p,c,ch,w,mr,cm,sl,ps,nl,pe,rs] = await Promise.all([
+    const [p,c,ch,w,mr,cm,sl,ps,nl,pe,rs,le] = await Promise.all([
       sb.from("profiles").select("*").eq("user_id",uid),
       sb.from("consents").select("*").eq("user_id",uid),
       sb.from("checkins").select("*").eq("user_id",uid).order("date"),
@@ -351,14 +351,15 @@ const db = {
       sb.from("push_subscriptions").select("created_at,last_ok_at,user_agent").eq("user_id",uid),
       sb.from("notification_log").select("*").eq("user_id",uid).order("sent_at"),
       sb.from("planning_events").select("*").eq("user_id",uid).order("created_at"),
-      sb.from("rest_sessions").select("*").eq("user_id",uid).order("started_at") ]);
-    for (const r of [p,c,ch,w,mr,cm,sl,ps,nl,pe,rs]) if (r.error) throw r.error;
+      sb.from("rest_sessions").select("*").eq("user_id",uid).order("started_at"),
+      sb.from("laptop_events").select("*").eq("user_id",uid).order("created_at") ]);
+    for (const r of [p,c,ch,w,mr,cm,sl,ps,nl,pe,rs,le]) if (r.error) throw r.error;
     return { profile:p.data[0]??null, consents:c.data, checkins:ch.data, message_ratings:mr.data, chat_messages:cm.data, symptom_logs:sl.data,
-      herinneringen:{ telefoons:ps.data, verstuurd:nl.data }, planning_logboek:pe.data, rustmomenten:rs.data, wearable_data:w.data };
+      herinneringen:{ telefoons:ps.data, verstuurd:nl.data }, planning_logboek:pe.data, rustmomenten:rs.data, laptop:le.data, wearable_data:w.data };
   },
   async deleteAll(uid){
     if (DEMO){ ["profile","consent","checkins","ratings","chat","slogs","planning_log","rust_log","rust_actief","demo_user"].forEach(k=>LS.set(k,null)); return; }
-    for (const t of ["checkins","message_ratings","chat_messages","symptom_logs","push_subscriptions","notification_log","planning_events","rest_sessions","wearable_data","profiles"]){
+    for (const t of ["checkins","message_ratings","chat_messages","symptom_logs","push_subscriptions","notification_log","planning_events","rest_sessions","laptop_events","wearable_data","profiles"]){
       const { error } = await sb.from(t).delete().eq("user_id", uid); if (error) throw error;
     }
     const { error } = await sb.from("consents").update({ withdrawn_at:new Date().toISOString() }).eq("user_id", uid);
@@ -850,7 +851,7 @@ async function start(){
   if ("serviceWorker" in navigator && !DEMO) navigator.serviceWorker.register("sw.js").catch(()=>{});
   await route();
   if (S.user && nId) db.logOpen(+nId).catch(()=>{});
-  if (S.user && S.profile && (rustId || (RUST.get() && RUST.get().ends <= Date.now()))) return RUST.get() ? viewDebrief() : null;
+  if (S.user && S.profile && (rustId || (RUST.get() && RUST.get().ends <= Date.now()))) return RUST.get() ? viewDebrief() : viewLaptopKlaar();
   if (S.user && S.profile && startMet && !S.list.some(c => c.date === today())) viewCheckin(today(), null, { snel: startMet === "snel" });
 }
 async function route(){
@@ -1698,10 +1699,49 @@ const RUST_IDEEEN = {
   pms:["Even naar buiten, daglicht helpt","Ogen dicht, 4 tellen in en 6 tellen uit"],
   standaard:["Even naar buiten lopen","Water halen en uitrekken","Ogen dicht, niets op een scherm"]
 };
+/* tekst uit een bestand halen: .txt/.md direct, .docx uitpakken met de ingebouwde DecompressionStream */
+async function leesBestand(file){
+  if (file.size > 3 * 1024 * 1024) throw new Error("Dit bestand is te groot (max 3 MB).");
+  const naam = file.name.toLowerCase();
+  if (/\.(txt|md|markdown)$/.test(naam)) return (await file.text()).trim();
+  if (!naam.endsWith(".docx")) throw new Error("Kies een .docx-, .txt- of .md-bestand. Bij een pdf kun je beter een stukje tekst plakken.");
+  const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer);
+  let eocd = -1; for (let i = buf.length - 22; i >= Math.max(0, buf.length - 66000); i--) if (dv.getUint32(i, true) === 0x06054b50){ eocd = i; break; }
+  if (eocd < 0) throw new Error("Dit Word-bestand kan ik niet openen.");
+  let p = dv.getUint32(eocd + 16, true); const n = dv.getUint16(eocd + 10, true);
+  for (let k = 0; k < n; k++){
+    const methode = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true),
+      el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    const fnaam = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nl));
+    if (fnaam === "word/document.xml"){
+      const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+      const data = buf.subarray(start, start + csize);
+      const xml = methode === 0 ? new TextDecoder().decode(data)
+        : await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+      return xml.replace(/<w:tab\/>/g, "\t").replace(/<\/w:p>/g, "\n").replace(/<[^>]+>/g, "")
+        .replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,"&")
+        .replace(/\n{3,}/g, "\n\n").trim();
+    }
+    p += 46 + nl + el + cl;
+  }
+  throw new Error("In dit bestand staat geen Word-tekst.");
+}
+/* waar hield de tekst op? (voor de ingebouwde agent) */
+function tekstAnalyse(tekst){
+  const regels = String(tekst || "").split(/\n+/).map(x => x.trim()).filter(Boolean);
+  if (!regels.length) return null;
+  const koppen = regels.filter(r => r.length < 70 && !/[.!?:;,]$/.test(r) && /^[A-Z0-9#]/.test(r));
+  const alineas = regels.filter(r => r.length >= 70 || /[.!?]$/.test(r));
+  const laatste = alineas[alineas.length - 1] || regels[regels.length - 1];
+  const zinnen = laatste.split(/(?<=[.!?])\s+/);
+  return { kop: koppen[koppen.length - 1]?.replace(/^#+\s*/, "") || null, laatsteZin: zinnen[zinnen.length - 1].slice(-160),
+    woorden: String(tekst).split(/\s+/).filter(Boolean).length, onaf: !/[.!?]["”’)]?$/.test(laatste) };
+}
 function rustDuurAdvies(e){ return e == null ? 20 : e < 30 ? 30 : e < 50 ? 20 : 10; }
 /* ingebouwde agent: splitst de taak in kleine stappen en maakt een eerste opzet */
-function ingebouwdBeginnetje(taak, soort, gebleven, volgende){
+function ingebouwdBeginnetje(taak, soort, gebleven, volgende, tekst=""){
   const t = taak.toLowerCase(); let stappen, opzet;
+  const an = tekstAnalyse(tekst);
   if (/presentatie|pitch|demo|verdediging/.test(t)){
     stappen = ["Schrijf in één zin wat mensen moeten onthouden", "Kies 3 hoofdpunten", "Geef elk punt één dia-titel", "Zoek bij één punt een voorbeeld of plaatje"];
     opzet = `Kernboodschap: [in één zin]\n\nDia 1 – Titel + waarom dit belangrijk is\nDia 2 – [hoofdpunt 1]\nDia 3 – [hoofdpunt 2]\nDia 4 – [hoofdpunt 3]\nDia 5 – Wat ik van jullie vraag / afsluiting`;
@@ -1718,6 +1758,11 @@ function ingebouwdBeginnetje(taak, soort, gebleven, volgende){
     stappen = ["Lees terug waar je gebleven was", "Doe één kleine stap van 10 minuten", "Check daarna even bij jezelf: gaat het nog?"];
     opzet = `Taak: ${taak}\n☐ [kleine stap 1]\n☐ [kleine stap 2]\n☐ [kleine stap 3]`;
   }
+  if (an){
+    const eerste = an.onaf ? `Maak je laatste zin af: “…${an.laatsteZin.slice(-60)}”` : `Lees je laatste alinea terug${an.kop ? ` (bij “${an.kop}”)` : ""}`;
+    stappen = [eerste, ...stappen.slice(1, 3)];
+    opzet = `Je tekst tot nu toe: ${an.woorden} woorden.${an.kop ? `\nJe zit in het deel: ${an.kop}` : ""}\nHier hield je op: “…${an.laatsteZin}”\n\n` + opzet;
+  }
   if (volgende) stappen = [volgende, ...stappen.slice(0, 3)];
   if (gebleven) opzet = `Je was gebleven bij: ${gebleven}\n\n` + opzet;
   return { stappen, beginnetje: opzet, bron:"ingebouwd" };
@@ -1730,7 +1775,7 @@ function viewRust(){
   if (actief) return actief.ends <= Date.now() ? viewDebrief() : viewRustTimer();
   const vandaagItems = AG.alle().filter(it => it.date === today() && it.soort !== "rustig");
   const laatsteE = S.list.find(c => c.date === today())?.energy ?? null;
-  const st = { taak:"", soort:"overig", gebleven:"", volgende:"", energie: laatsteE ?? 35, stap:1, minuten:null, agent:true };
+  const st = { taak:"", soort:"overig", gebleven:"", volgende:"", energie: laatsteE ?? 35, stap:1, minuten:null, agent:true, tekst:"", tekstSoort:"geen", bestandNaam:"", toonDelen:false };
   function render(){
     let body, q;
     if (st.stap === 1){
@@ -1739,6 +1784,14 @@ function viewRust(){
         <input id="taak" type="text" placeholder="Bijv. verslag hoofdstuk 3" value="${esc(st.taak)}">
         <label class="field" for="gebl">Waar was je gebleven?</label>
         <textarea id="gebl" style="min-height:70px" placeholder="Bijv. halverwege de inleiding, bron van Lin moet er nog in">${esc(st.gebleven)}</textarea>
+        <div style="margin-top:12px">${st.tekst
+          ? `<div class="why" style="margin:0">📎 ${st.bestandNaam ? esc(st.bestandNaam) : "Geplakte tekst"} · ${st.tekst.split(/\s+/).filter(Boolean).length} woorden. Luna leest mee om te zien waar je was. <button class="link small" id="tekstweg" style="padding:0">weghalen</button></div>`
+          : st.toonDelen ? `<label class="field" style="margin-top:0" for="plak">Plak een stuk van je werk</label>
+              <textarea id="plak" style="min-height:90px" placeholder="Bijv. de laatste alinea's van je verslag"></textarea>
+              <label class="btn secondary" style="margin-top:8px;text-align:center;cursor:pointer">Of kies een bestand (.docx, .txt)<input type="file" id="bestand" accept=".docx,.txt,.md" style="display:none"></label>
+              <p class="small muted" style="margin-top:6px">Alleen wat jij kiest, alleen voor dit rustmoment. Het wordt niet bewaard in de database. Deel geen gegevens van anderen.</p>
+              <p class="error hidden" id="bestfout"></p>`
+            : `<button class="link small" id="delen" style="padding:0">📎 Laat Luna meelezen in je werk (optioneel)</button>`}</div>
         <label class="field" for="volg">Wat is straks de eerste kleine stap? <span class="muted small">(mag leeg)</span></label>
         <input id="volg" type="text" placeholder="Bijv. de laatste alinea teruglezen" value="${esc(st.volgende)}">
         <label class="field">Hoeveel energie heb je nu?</label>
@@ -1750,7 +1803,7 @@ function viewRust(){
       body = `<label class="field" style="margin-top:0">Hoe lang?</label>
         <div class="choices" style="grid-template-columns:repeat(3,1fr)">${[10,20,30].map(m => `<button class="choice ${st.minuten===m?"sel":""}" data-m="${m}"><span class="emo" style="font-size:22px">${m}</span><span class="lbl">min${m===adv?" · advies":""}</span></button>`).join("")}</div>
         <p class="small muted" style="margin-top:10px">Idee: ${ideeen.map(esc).join(" · ")}</p>
-        <div class="checkline"><input type="checkbox" id="ag" ${st.agent?"checked":""}><label for="ag"><b>Laat Luna alvast een beginnetje maken.</b><br><span class="small muted">Ik splits je taak in kleine stappen en maak een eerste opzet. Ik verstuur of lever niets in namens jou.${DEMO ? "" : " Hiervoor gaat je taakomschrijving naar de AI-dienst (zonder je naam)."}</span></label></div>`;
+        <div class="checkline"><input type="checkbox" id="ag" ${st.agent?"checked":""}><label for="ag"><b>Laat Luna alvast een beginnetje maken.</b><br><span class="small muted">Ik splits je taak in kleine stappen en maak een eerste opzet. Ik verstuur of lever niets in namens jou.${DEMO ? "" : ` Hiervoor gaat je taakomschrijving${st.tekst ? " en de tekst die je deelde" : ""} naar de AI-dienst (zonder je naam).`}</span></label></div>`;
     }
     $app.innerHTML = `${demoBanner()}
       <div class="row" style="align-items:center"><button class="link" id="cancel" style="flex:none">✕ Toch niet</button>
@@ -1770,6 +1823,16 @@ function viewRust(){
       const en = document.getElementById("en");
       en.oninput = () => { st.energie = +en.value; document.getElementById("ev").textContent = en.value; $app.querySelector(".mascot-slot").innerHTML = mascotSVG(Math.min(st.energie, 40)); };
       $app.querySelectorAll(".chip[data-t]").forEach(c => c.onclick = () => { st.taak = c.dataset.t; st.soort = c.dataset.s; render(); });
+      document.getElementById("delen")?.addEventListener("click", () => { st.toonDelen = true; render(); });
+      document.getElementById("tekstweg")?.addEventListener("click", () => { st.tekst = ""; st.tekstSoort = "geen"; st.bestandNaam = ""; render(); });
+      document.getElementById("plak")?.addEventListener("change", e => { const v = e.target.value.trim(); if (v){ st.tekst = v.slice(-20000); st.tekstSoort = "geplakt"; st.bestandNaam = ""; render(); } });
+      document.getElementById("bestand")?.addEventListener("change", async e => {
+        const f = e.target.files?.[0]; if (!f) return;
+        try{ const v = await leesBestand(f); if (!v) throw new Error("Dit bestand lijkt leeg.");
+          st.tekst = v.slice(-20000); st.tekstSoort = "bestand"; st.bestandNaam = f.name;
+          if (!st.taak) { st.taak = f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " "); st.soort = soortVan(st.taak); }
+          render(); }
+        catch(err){ const el = document.getElementById("bestfout"); el.textContent = err.message; el.classList.remove("hidden"); } });
       nb.onclick = () => { st.stap = 2; render(); };
     } else {
       $app.querySelectorAll(".choice[data-m]").forEach(c => c.onclick = () => { st.minuten = +c.dataset.m; render(); });
@@ -1778,8 +1841,10 @@ function viewRust(){
         nb.disabled = true; nb.textContent = "Even vastleggen…";
         const ends = Date.now() + st.minuten * 60e3;
         let dbId = null;
-        try { dbId = await db.startRust(S.user.id, { planned_minutes:st.minuten, ends_at:new Date(ends).toISOString(), energy_before:st.energie, task_captured:true, task_category:st.soort }); } catch {}
-        const sessie = { id:dbId, taak:st.taak.trim(), soort:st.soort, gebleven:st.gebleven.trim(), volgende:st.volgende.trim(), minuten:st.minuten, start:Date.now(), ends, energie:st.energie, agent:st.agent, beginnetje:null };
+        // ook een geplakte tekst die nog niet 'change' heeft gehad meenemen
+        const plak = document.getElementById("plak"); if (plak && plak.value.trim() && !st.tekst){ st.tekst = plak.value.trim().slice(-20000); st.tekstSoort = "geplakt"; }
+        try { dbId = await db.startRust(S.user.id, { planned_minutes:st.minuten, ends_at:new Date(ends).toISOString(), energy_before:st.energie, task_captured:true, task_category:st.soort, bron:"telefoon", tekst_gedeeld:st.tekstSoort }); } catch {}
+        const sessie = { id:dbId, taak:st.taak.trim(), soort:st.soort, gebleven:st.gebleven.trim(), volgende:st.volgende.trim(), minuten:st.minuten, start:Date.now(), ends, energie:st.energie, agent:st.agent, beginnetje:null, tekst:st.tekst };
         RUST.set(sessie);
         if ("Notification" in window && Notification.permission === "default" && !DEMO) { try{ await Notification.requestPermission(); }catch{} }
         if (st.agent) maakBeginnetje(sessie);     // de agent werkt terwijl jij rust
@@ -1791,8 +1856,8 @@ function viewRust(){
 }
 async function maakBeginnetje(sessie){
   let uit = null;
-  try { uit = await db.agentBeginnetje({ modus:"beginnetje", taak:sessie.taak, soort:sessie.soort, gebleven:sessie.gebleven, volgende:sessie.volgende }); } catch {}
-  const b = uit ? { ...uit, bron:"ai" } : ingebouwdBeginnetje(sessie.taak, sessie.soort, sessie.gebleven, sessie.volgende);
+  try { uit = await db.agentBeginnetje({ modus:"beginnetje", taak:sessie.taak, soort:sessie.soort, gebleven:sessie.gebleven, volgende:sessie.volgende, tekst:sessie.tekst || "" }); } catch {}
+  const b = uit ? { ...uit, bron:"ai" } : ingebouwdBeginnetje(sessie.taak, sessie.soort, sessie.gebleven, sessie.volgende, sessie.tekst);
   const nu = RUST.get(); if (nu && nu.start === sessie.start){ nu.beginnetje = b; RUST.set(nu); }
 }
 let rustTik = null;
@@ -1823,7 +1888,7 @@ function viewRustTimer(){
 function viewDebrief(){
   setTabs(false);
   const s = RUST.get(); if (!s) return route();
-  if (s.agent && !s.beginnetje){ s.beginnetje = ingebouwdBeginnetje(s.taak, s.soort, s.gebleven, s.volgende); RUST.set(s); }
+  if (s.agent && !s.beginnetje){ s.beginnetje = ingebouwdBeginnetje(s.taak, s.soort, s.gebleven, s.volgende, s.tekst); RUST.set(s); }
   const b = s.beginnetje;
   const geduurd = Math.max(1, Math.round((Date.now() - s.start) / 60000));
   let energie = s.energie;
@@ -1863,6 +1928,16 @@ function viewDebrief(){
     LS.set("agenda_eigen", [...AG.eigen(), { id:"eigen-" + Date.now(), title:s.taak, date:dag, time:null, duur:60, soort:s.soort, bron:"eigen", notitie:s.gebleven }]);
     db.planningEvent(S.user.id, { item_date:dag, category:s.soort, forecast:r[0]?.waarde, phase:r[0]?.f?.key, action:"taak_toegevoegd" });
     toast(`Ingepland op ${nlDate(dag,{weekday:"long"})}, je beste dag deze week.`); S.tab="planning"; route(); };
+}
+
+/* rustmoment dat op de laptop is gestart (melding op de telefoon): de debrief staat op de laptop */
+function viewLaptopKlaar(){
+  setTabs(false);
+  $app.innerHTML = `${demoBanner()}
+    ${mascot("Je rustmoment is klaar. 🌿 Je debrief staat op je laptop, met je tabbladen en het beginnetje.", 55)}
+    <div class="card"><p class="small" style="margin:0">Loop rustig terug. Luna op je laptop laat zien waar je was en hoe je verder kunt. Nog te moe? Dan kun je het daar later inplannen.</p></div>
+    <button class="btn" id="ok">Oké</button>`;
+  document.getElementById("ok").onclick = () => { S.tab = "home"; route(); };
 }
 
 /* ---------- Luna's planvoorstellen voor de week (anders plannen op basis van energie) ---------- */
@@ -1953,6 +2028,7 @@ function viewMyData(){
         <li>Welke berichtstijl je fijn vindt in de berichtentest</li>
         <li>Je chat met Luna, en klachten die je via de chat hebt toegevoegd</li>
         <li>Als je herinneringen aanzet: het meldingsadres van je telefoon, je tijdstip, en wanneer je een melding kreeg en of je erop tikte</li>
+        <li>Luna op je laptop (als je die gebruikt): hoe lang je achter elkaar werkte en wat je met een rust-seintje deed. Nooit welke sites of tabbladen je open had.</li>
         <li>Rustmomenten: hoe lang, je energie ervoor en erna, en of je daarna verderging. Wat je taak was blijft op je telefoon (alleen als je de AI een beginnetje laat maken, gaat de omschrijving naar de AI-dienst).</li>
         <li>Planning: alleen dát je iets verplaatst of toevoegt en welk soort taak het is. Je agenda zelf (titels, tijden) blijft op je telefoon.</li>
         <li>Hoe lang het invullen duurde (om de app sneller te maken)</li>
@@ -1960,6 +2036,10 @@ function viewMyData(){
       </ul>
       <p class="small muted" style="margin-top:8px">Alleen jij en de onderzoeker kunnen dit zien. Niets wordt gedeeld met je werkgever, school of andere partijen.</p>
     </div>
+    <div class="card"><b>💻 Luna op je laptop</b>
+      <p class="small muted" style="margin-top:4px">Een knopje in Chrome: "Ik ga rusten". Luna houdt je taak en tabbladen vast, maakt een beginnetje en geeft een seintje als je lang zonder pauze werkt.</p>
+      <a class="btn secondary" href="laptop/luna-op-je-laptop.zip" download style="text-align:center;text-decoration:none">Download voor Chrome (.zip)</a>
+      <p class="small muted" style="margin-top:6px">Installeren: uitpakken → <b>chrome://extensions</b> → Ontwikkelaarsmodus aan → Uitgepakte extensie laden → kies de map. Log in met dit account.</p></div>
     <div class="card"><b>🔔 Herinneringen</b>
       <p class="small muted" style="margin-top:4px">${S.profile?.reminder_on ? `Aan, rond ${esc(S.profile.reminder_time)}.` : "Uit."}</p>
       <button class="btn secondary" id="herin">${S.profile?.reminder_on ? "Aanpassen" : "Instellen"}</button></div>

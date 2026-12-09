@@ -40,7 +40,10 @@ Jij maakt intussen een klein beginnetje, zodat verdergaan straks makkelijk is. J
 Nederlands, je/jij, kort en concreet. Verzin geen feiten over haar werk: gebruik alleen wat ze vertelt, en zet [haakjes] waar zij iets moet invullen.
 Antwoord ALLEEN met geldige JSON: {"stappen": ["...", "..."], "beginnetje": "..."}
 - "stappen": 3 tot 5 kleine, haalbare stappen om verder te gaan (max 12 woorden per stap), de eerste stap is de makkelijkste.
-- "beginnetje": een eerste opzet die ze kan gebruiken (bijv. een opzet van een mail, een indeling van een presentatie of verslag, of een korte checklist). Max 120 woorden.`;
+- "beginnetje": een eerste opzet die ze kan gebruiken (bijv. een opzet van een mail, een indeling van een presentatie of verslag, of een korte checklist). Max 120 woorden.
+Als ze zelf een stuk van haar werk deelt (tekst of bestand): kijk waar de tekst ophoudt of wat nog ontbreekt, en sluit daar precies op aan.
+Begin de eerste stap dan met waar ze gebleven is (bijv. "Maak de alinea over ... af"). Het beginnetje mag dan de volgende 2-4 zinnen of een opzet voor het volgende deel zijn, in haar eigen stijl en taal.
+Neem geen persoonsgegevens van anderen uit de tekst over in je antwoord.`;
 
 async function vraagClaude(sleutel: string, system: string, messages: { role: "user" | "assistant"; content: string }[], max = 500) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
@@ -65,9 +68,10 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return json({ fout: "ongeldige invoer" }, 400); }
   if (body?.modus === "beginnetje") {
     const taak = String(body?.taak ?? "").slice(0, 200), gebleven = String(body?.gebleven ?? "").slice(0, 600), volgende = String(body?.volgende ?? "").slice(0, 300);
+    const tekst = String(body?.tekst ?? "").slice(-8000);
     if (!taak) return json({ fout: "geen taak" }, 400);
     try {
-      const uit = await vraagClaude(sleutel, BEGIN, [{ role: "user", content: `Taak: ${taak}\nSoort taak: ${String(body?.soort ?? "")}\nWaar ik gebleven was: ${gebleven || "(niet ingevuld)"}\nVolgende stap volgens mij: ${volgende || "(niet ingevuld)"}` }], 600);
+      const uit = await vraagClaude(sleutel, BEGIN, [{ role: "user", content: `Taak: ${taak}\nSoort taak: ${String(body?.soort ?? "")}\nWaar ik gebleven was: ${gebleven || "(niet ingevuld)"}\nVolgende stap volgens mij: ${volgende || "(niet ingevuld)"}${tekst ? `\n\nStuk van mijn werk (zelf gedeeld):\n"""\n${tekst}\n"""` : ""}` }], 700);
       return json({ stappen: (Array.isArray(uit.stappen) ? uit.stappen : []).map(String).slice(0, 5), beginnetje: String(uit.beginnetje ?? "").slice(0, 1200) });
     } catch (_e) { return json({ geen_ai: true }); }
   }

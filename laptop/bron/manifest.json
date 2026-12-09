@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Luna op je laptop",
+  "short_name": "Luna",
+  "version": "0.1.0",
+  "description": "Rustmoment met Luna: je taak vasthouden, een beginnetje laten maken en daarna makkelijk verder. Onderzoeksprototype (HvA).",
+  "permissions": ["storage", "alarms", "notifications", "idle", "tabs", "activeTab", "scripting"],
+  "host_permissions": ["https://weurbutfsocnerrtiipt.supabase.co/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "Luna – ik ga even rusten", "default_icon": { "16": "icon-16.png", "32": "icon-32.png" } },
+  "icons": { "16": "icon-16.png", "32": "icon-32.png", "48": "icon-48.png", "128": "icon-128.png" }
+}

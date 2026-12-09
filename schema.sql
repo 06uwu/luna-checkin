@@ -202,3 +202,12 @@ create table if not exists public.rest_sessions (id bigint generated always as i
   task_captured boolean not null default false, task_category text, beginnetje_bron text check (beginnetje_bron in ('ai','ingebouwd')),
   outcome text check (outcome in ('verder','later','gestopt')), notified_at timestamptz);
 -- RLS zoals hierboven. pg_cron 'luna-rust-elke-minuut' stuurt een melding als een rustmoment voorbij is.
+
+-- 10. Luna op je laptop (Chrome-extensie), dec 2026 -------------------------------
+alter table public.rest_sessions add column if not exists bron text not null default 'telefoon' check (bron in ('telefoon','laptop'));
+alter table public.rest_sessions add column if not exists tekst_gedeeld text check (tekst_gedeeld in ('geen','geplakt','bestand','selectie'));
+alter table public.rest_sessions add column if not exists tabs_vastgehouden int;
+-- live-signaal: alleen minuten en wat iemand met een seintje deed (geen sites, titels of tekst)
+create table if not exists public.laptop_events (id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade, created_at timestamptz not null default now(),
+  kind text not null check (kind in ('seintje','seintje_rust','seintje_later','seintje_weg','pauze')), active_minutes int);
