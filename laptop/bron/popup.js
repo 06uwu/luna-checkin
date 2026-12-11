@@ -1,5 +1,5 @@
 // Pop-up van Luna op je laptop: inloggen, status, en "Ik ga rusten".
-import { opslag, sessie, inloggen, uitloggen, esc, mascotSVG, APP_URL, schoneTitel, rustDuurAdvies, energieVandaag } from "./shared.js";
+import { opslag, sessie, inloggen, uitloggen, esc, mascotSVG, laadMijnLuna, lunaNaam, APP_URL, schoneTitel, rustDuurAdvies, energieVandaag } from "./shared.js";
 import { toonFormulier, werkTabs } from "./formulier.js";
 const app = document.getElementById("app");
 
@@ -72,4 +72,4 @@ function toonLopend(r) {
     chrome.tabs.create({ url: chrome.runtime.getURL("rust.html") }); window.close();
   };
 }
-start();
+laadMijnLuna().finally(start);

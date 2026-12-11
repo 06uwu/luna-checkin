@@ -132,21 +132,38 @@ export function ingebouwdBeginnetje(taak, soort, gebleven, volgende, tekst = "")
 }
 export const rustDuurAdvies = (e) => (e == null ? 20 : e < 30 ? 30 : e < 50 ? 20 : 10);
 
-/* ---------- Luna zelf (zelfde poppetje als in de app) ---------- */
-export function mascotSVG(energy = 60) {
+/* ---------- jouw Luna (zelfde poppetje en instellingen als in de app) ---------- */
+export const LUNA_KLEUREN = { lavendel:[183,169,217], salie:[160,192,170], perzik:[236,183,158], oker:[226,192,126], moerbei:[201,138,168], wolk:[166,189,217] };
+let MIJN = { naam: "Luna", kleur: "lavendel", accessoire: "geen" };
+export async function laadMijnLuna() {
+  const c = await opslag.get("mascotte"); if (c) MIJN = { ...MIJN, ...c };
+  try { const s = await sessie(); if (s) { const [p] = await api(`/rest/v1/profiles?select=mascotte&user_id=eq.${s.user_id}`) ?? [];
+    if (p?.mascotte) { MIJN = { ...MIJN, ...p.mascotte }; await opslag.set("mascotte", MIJN); } } } catch {}
+  return MIJN;
+}
+export const lunaNaam = () => esc(MIJN.naam || "Luna");
+export function mascotSVG(energy = 60, m = MIJN) {
   const e = Math.max(0, Math.min(100, energy)) / 100;
-  const lerp = (a, b) => Math.round(a + (b - a) * e);
-  const col = `rgb(${lerp(178, 240)},${lerp(166, 152)},${lerp(214, 124)})`;
-  const sy = 0.78 + 0.22 * e, lid = 7 * (1 - e), smile = -1 + 13 * e, cheek = e > 0.55 ? 0.55 : 0;
-  return `<svg viewBox="0 0 150 130" aria-label="Luna">
-    <ellipse cx="75" cy="122" rx="${44 + 6 * (1 - e)}" ry="5" fill="rgba(43,38,51,.08)"/>
-    <g transform="translate(75 120) scale(1 ${sy}) translate(-75 -120)">
+  const [r, g, b] = LUNA_KLEUREN[m.kleur] || LUNA_KLEUREN.lavendel, grijs = [150, 145, 160], t = (1 - e) * .38;
+  const mix = (a, z) => Math.round(a + (z - a) * t);
+  const col = `rgb(${mix(r, grijs[0])},${mix(g, grijs[1])},${mix(b, grijs[2])})`, licht = `rgba(255,255,255,${.28 + .2 * e})`;
+  const sy = 0.8 + 0.2 * e, lid = 7.5 * (1 - e), smile = -1 + 12 * e, wang = e > .55 ? .5 : 0, dy = 9 * (1 - e);
+  const acc = {
+    muts: `<path d="M44 40 C50 14 96 6 122 20 C112 22 104 30 100 40 Z" fill="#3E3355"/><path d="M44 40 C62 33 86 33 106 40" stroke="#F0EFF2" stroke-width="6" stroke-linecap="round" fill="none"/><circle cx="124" cy="19" r="7" fill="#F0EFF2"/>`,
+    speld: `<path d="M104 26 a12 12 0 1 0 10 18 a9 9 0 1 1 -10 -18 Z" fill="#D8B25A"/>`,
+    sjaal: `<path d="M30 96 C55 108 95 108 120 96 L122 106 C96 118 54 118 28 106 Z" fill="#7A2E55"/><path d="M96 104 l6 22 l10 -3 l-5 -20 Z" fill="#7A2E55"/>`,
+    bril: `<g fill="none" stroke="#231B2E" stroke-width="2.6"><circle cx="58" cy="${70 + dy}" r="12"/><circle cx="92" cy="${70 + dy}" r="12"/><path d="M70 ${69 + dy} Q75 ${65 + dy} 80 ${69 + dy}"/></g>`,
+    bloem: `<g transform="translate(46 34)">${[0, 72, 144, 216, 288].map((a) => `<ellipse rx="5" ry="8" transform="rotate(${a}) translate(0 -7)" fill="#F7F3F8"/>`).join("")}<circle r="4.5" fill="#D8B25A"/></g>`,
+  }[m.accessoire] || "";
+  return `<svg class="mascot" viewBox="0 0 150 130" role="img" aria-label="${esc(m.naam || "Luna")}">
+    <ellipse cx="75" cy="123" rx="${42 + 6 * (1 - e)}" ry="4.5" fill="rgba(35,27,46,.10)"/>
+    <g class="lijf"><g transform="translate(75 120) scale(1 ${sy}) translate(-75 -120)">
       <path d="M75 18 C112 18 128 52 128 82 C128 108 106 120 75 120 C44 120 22 108 22 82 C22 52 38 18 75 18Z" fill="${col}"/>
-      <path d="M58 28 C66 22 84 22 92 28" stroke="rgba(255,255,255,.5)" stroke-width="5" fill="none" stroke-linecap="round"/></g>
-    <g transform="translate(0 ${10 * (1 - e)})">
-      <ellipse cx="58" cy="70" rx="7" ry="8" fill="#2B2633"/><ellipse cx="92" cy="70" rx="7" ry="8" fill="#2B2633"/>
-      <circle cx="60.5" cy="67" r="2.2" fill="#fff"/><circle cx="94.5" cy="67" r="2.2" fill="#fff"/>
+      <path d="M52 34 C60 25 76 22 88 24" stroke="${licht}" stroke-width="6" fill="none" stroke-linecap="round"/></g>
+    <g transform="translate(0 ${dy})">
+      <ellipse cx="58" cy="70" rx="6.5" ry="7.5" fill="#231B2E"/><ellipse cx="92" cy="70" rx="6.5" ry="7.5" fill="#231B2E"/>
+      <circle cx="60.3" cy="67" r="2" fill="#fff"/><circle cx="94.3" cy="67" r="2" fill="#fff"/>
       <rect x="49" y="61" width="18" height="${lid}" fill="${col}"/><rect x="83" y="61" width="18" height="${lid}" fill="${col}"/>
-      <ellipse cx="46" cy="84" rx="7" ry="4" fill="#fff" opacity="${cheek}"/><ellipse cx="104" cy="84" rx="7" ry="4" fill="#fff" opacity="${cheek}"/>
-      <path d="M64 88 Q75 ${88 + smile} 86 88" stroke="#2B2633" stroke-width="3.5" fill="none" stroke-linecap="round"/></g></svg>`;
+      <ellipse cx="45" cy="84" rx="6.5" ry="3.6" fill="#fff" opacity="${wang}"/><ellipse cx="105" cy="84" rx="6.5" ry="3.6" fill="#fff" opacity="${wang}"/>
+      <path d="M65 88 Q75 ${88 + smile} 85 88" stroke="#231B2E" stroke-width="3.2" fill="none" stroke-linecap="round"/></g>${acc}</g></svg>`;
 }

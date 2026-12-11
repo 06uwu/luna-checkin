@@ -1,5 +1,5 @@
 // Rust-scherm: timer tijdens het rusten, daarna de debrief met je taak, tabbladen en het beginnetje.
-import { opslag, esc, mascotSVG, pad, ingebouwdBeginnetje, beginnetje } from "./shared.js";
+import { opslag, esc, mascotSVG, laadMijnLuna, lunaNaam, pad, ingebouwdBeginnetje, beginnetje } from "./shared.js";
 import { toonFormulier, werkTabs } from "./formulier.js";
 const app = document.getElementById("app");
 let tik = null;
@@ -12,7 +12,7 @@ async function start() {
       const tabs = (await werkTabs()).filter((t) => !t.url.startsWith("chrome-extension:"));
       return toonFormulier(document.getElementById("form"), { tabs });
     }
-    app.innerHTML = `<div class="groot">${mascotSVG(60)}</div><p style="text-align:center">Er loopt geen rustmoment. Klik op Luna in je werkbalk als je even wilt rusten.</p>`;
+    app.innerHTML = `<div class="groot">${mascotSVG(60)}</div><p style="text-align:center">Er loopt geen rustmoment. Klik op ${lunaNaam()} in je werkbalk als je even wilt rusten.</p>`;
     return;
   }
   if (r.ends > Date.now()) toonTimer(r); else toonDebrief(r);
@@ -100,4 +100,4 @@ async function toonDebrief(r) {
 chrome.runtime.onMessage.addListener(async (m) => {
   if (m.type === "rustKlaar") { const r = await opslag.get("rust"); if (r) toonDebrief(r); }
 });
-start();
+laadMijnLuna().finally(start);
