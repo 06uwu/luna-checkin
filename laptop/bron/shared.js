@@ -138,11 +138,11 @@ export const rustDuurAdvies = (e) => (e == null ? 20 : e < 30 ? 30 : e < 50 ? 20
    rustig: zwaait en kijkt rond · moe: knuffel en een hartje · veel energie: een dansje · rust: slaapt
    ===================================================================== */
 const LUNA_KLEUREN = {
-  roze:{ l:"Roze", c:"#FDC5D7" }, cyaan:{ l:"Zee", c:"#B9EEF7" }, wit:{ l:"Wolk", c:"#FFFDF8" },
-  perzik:{ l:"Perzik", c:"#FFD7C2" }, citroen:{ l:"Citroen", c:"#FFF1A6" }, lila:{ l:"Lila", c:"#E4D8FF" }
+  wit:{ l:"Room", c:"#FFFBF1" }, cyaan:{ l:"Lucht", c:"#DCE7F7" }, roze:{ l:"Roos", c:"#F9DDE6" },
+  perzik:{ l:"Zand", c:"#F3E6CC" }, citroen:{ l:"Munt", c:"#DDEFE5" }, lila:{ l:"Lila", c:"#E6E0F5" }
 };
 const LUNA_ACCESSOIRES = { geen:"Niets", muts:"Feestmutsje", sjaal:"Sjaaltje", bril:"Brilletje", bloem:"Bloemetje", strik:"Strikje" };
-const INKT = "#2B2326";
+const INKT = "#2456A6";
 /* elk dier: lijf (achter), gezicht, arm/poot/vleugel/staart die zwaait, ankerpunten voor accessoires */
 const DIEREN = {
   zeehond:{ l:"Zeehond",
@@ -157,7 +157,7 @@ const DIEREN = {
     achter:`<circle cx="59" cy="31" r="7"/><circle cx="101" cy="31" r="7"/><path d="M103 122 C121 125 133 115 138 101 C143 108 139 124 123 132 C114 136 106 134 101 131 Z"/>`,
     lijf:`<path d="M57 70 C47 96 48 125 61 137 L99 137 C112 125 113 96 103 70 Z"/><circle cx="80" cy="52" r="28"/>
       <path d="M63 88 C70 97 77 101 86 101" class="lijn"/><ellipse cx="67" cy="138" rx="10" ry="4"/><ellipse cx="93" cy="138" rx="10" ry="4"/>`,
-    gezicht:`<ellipse cx="80" cy="62" rx="14" ry="10" fill="#FFFDF8"/><ellipse cx="80" cy="57.5" rx="4.6" ry="3.3" fill="${INKT}"/>
+    gezicht:`<ellipse cx="80" cy="62" rx="14" ry="10" fill="#FFFBF1"/><ellipse cx="80" cy="57.5" rx="4.6" ry="3.3" fill="${INKT}"/>
       <path d="M74 64 Q77 68 80 64 Q83 68 86 64" class="lijn dun"/><path d="M65 60 l-11 -2 M65 64.5 l-11 1 M95 60 l11 -2 M95 64.5 l11 1" class="lijn haar"/>`,
     ogen:[[68,47],[92,47]], wangen:[[60,60],[100,60]],
     arm:`<path d="M100 84 C110 78 118 69 120 59 C125 61 125 70 121 77 C115 87 107 93 100 95 Z"/>`, armO:"100px 90px", armMoe:"-22deg",
@@ -183,7 +183,7 @@ const DIEREN = {
     achter:`<path d="M126 104 L147 94 L141 110 L152 115 L128 121 Z"/><path d="M75 135 v9 M68 145 h13 M96 135 v9 M89 145 h13" class="lijn"/>`,
     lijf:`<path d="M40 96 C40 66 62 48 88 50 C116 52 130 74 128 100 C126 124 106 136 84 136 C58 136 40 122 40 96 Z"/>
       <path d="M84 51 C82 41 88 37 92 41 M89 51 C91 43 97 41 99 47" class="lijn"/>`,
-    gezicht:`<path d="M44 80 L25 86 L44 92 Z" fill="#FFC97A"/>`,
+    gezicht:`<path d="M44 80 L25 86 L44 92 Z" fill="#FFFBF1"/>`,
     ogen:[[60,76],[80,76]], wangen:[[53,90],[86,91]],
     arm:`<path d="M86 96 C100 89 115 93 119 106 C108 113 94 112 86 104 Z"/>`, armO:"88px 100px", armMoe:"-34deg",
     kop:[86,47,8], nek:[84,100,46] },
@@ -191,7 +191,7 @@ const DIEREN = {
 const DIER_VOLGORDE = ["zeehond","otter","koala","teckel","vogel"];
 function mijnLunaVan(m = {}){
   return { naam: (m.naam || "Luna").slice(0, 20), dier: DIEREN[m.dier] ? m.dier : "zeehond",
-    kleur: LUNA_KLEUREN[m.kleur] ? m.kleur : "roze", accessoire: LUNA_ACCESSOIRES[m.accessoire] ? m.accessoire : "geen" };
+    kleur: LUNA_KLEUREN[m.kleur] ? m.kleur : "wit", accessoire: LUNA_ACCESSOIRES[m.accessoire] ? m.accessoire : "geen" };
 }
 let MIJN = mijnLunaVan();
 export async function laadMijnLuna() {
@@ -210,34 +210,34 @@ export function buddyStaat(energy, mood = null){
 }
 let buddyNr = 0;
 export function mascotSVG(energy = 60, m = MIJN, staat = null){
-  const d = DIEREN[m.dier] || DIEREN.zeehond, kl = (LUNA_KLEUREN[m.kleur] || LUNA_KLEUREN.roze).c;
+  const d = DIEREN[m.dier] || DIEREN.zeehond, kl = (LUNA_KLEUREN[m.kleur] || LUNA_KLEUREN.wit).c;
   staat = staat || buddyStaat(energy);
   const id = "ruw" + (++buddyNr);
   const [kx, ky, kr] = d.kop, [nx, ny, nw] = d.nek;
   const acc = {
     geen:"",
-    muts:`<g transform="translate(${kx} ${ky}) rotate(${kr})"><path d="M-13 2 L0 -26 L13 2 Z" fill="#0CC0DF"/><path d="M-7 -10 l4 2 M2 -16 l3 3 M-2 -4 l5 1" class="lijn dun"/><circle cx="0" cy="-28" r="4.5" fill="#FDC5D7"/></g>`,
-    sjaal:`<path d="M${nx-nw/2} ${ny-4} C${nx-nw/4} ${ny+4} ${nx+nw/4} ${ny+4} ${nx+nw/2} ${ny-4} L${nx+nw/2+1} ${ny+5} C${nx+nw/4} ${ny+13} ${nx-nw/4} ${ny+13} ${nx-nw/2-1} ${ny+5} Z" fill="#0CC0DF"/>
-      <path d="M${nx+nw/4} ${ny+8} l4 16 l8 -2 l-4 -15" fill="#0CC0DF"/>`,
+    muts:`<g transform="translate(${kx} ${ky}) rotate(${kr})"><path d="M-13 2 L0 -26 L13 2 Z" fill="#2456A6"/><path d="M-7 -10 l4 2 M2 -16 l3 3 M-2 -4 l5 1" class="lijn dun"/><circle cx="0" cy="-28" r="4.5" fill="#FFFBF1"/></g>`,
+    sjaal:`<path d="M${nx-nw/2} ${ny-4} C${nx-nw/4} ${ny+4} ${nx+nw/4} ${ny+4} ${nx+nw/2} ${ny-4} L${nx+nw/2+1} ${ny+5} C${nx+nw/4} ${ny+13} ${nx-nw/4} ${ny+13} ${nx-nw/2-1} ${ny+5} Z" fill="#2456A6"/>
+      <path d="M${nx+nw/4} ${ny+8} l4 16 l8 -2 l-4 -15" fill="#2456A6"/>`,
     bril:`<g class="lijn" fill="none">${d.ogen.map(([x,y]) => `<circle cx="${x}" cy="${y}" r="9.5"/>`).join("")}${d.ogen.length > 1 ? `<path d="M${d.ogen[0][0]+9.5} ${d.ogen[0][1]-1} Q${(d.ogen[0][0]+d.ogen[1][0])/2} ${d.ogen[0][1]-6} ${d.ogen[1][0]-9.5} ${d.ogen[1][1]-1}"/>` : ""}</g>`,
-    bloem:`<g transform="translate(${kx-14} ${ky+6})">${[0,72,144,216,288].map(a => `<ellipse rx="4.6" ry="7.2" transform="rotate(${a}) translate(0 -6.5)" fill="#FDC5D7"/>`).join("")}<circle r="4" fill="#FFC97A"/></g>`,
-    strik:`<g transform="translate(${kx+12} ${ky+4})"><path d="M0 0 L-12 -7 L-12 7 Z M0 0 L12 -7 L12 7 Z" fill="#0CC0DF"/><circle r="3.4" fill="#0CC0DF"/></g>`,
+    bloem:`<g transform="translate(${kx-14} ${ky+6})">${[0,72,144,216,288].map(a => `<ellipse rx="4.6" ry="7.2" transform="rotate(${a}) translate(0 -6.5)" fill="#FFFBF1"/>`).join("")}<circle r="4" fill="#E0587F"/></g>`,
+    strik:`<g transform="translate(${kx+12} ${ky+4})"><path d="M0 0 L-12 -7 L-12 7 Z M0 0 L12 -7 L12 7 Z" fill="#2456A6"/><circle r="3.4" fill="#2456A6"/></g>`,
   }[m.accessoire] || "";
   const oog = d.ogen.map(([x,y]) => `<circle cx="${x}" cy="${y}" r="4.6" fill="${INKT}" stroke="none"/><circle cx="${x+1.6}" cy="${y-1.6}" r="1.3" fill="#fff" stroke="none"/>`).join("");
   const dicht = d.ogen.map(([x,y]) => `<path d="M${x-5} ${y} Q${x} ${y+4} ${x+5} ${y}" class="lijn dun"/>`).join("");
   const blij = d.ogen.map(([x,y]) => `<path d="M${x-5} ${y+2} Q${x} ${y-5} ${x+5} ${y+2}" class="lijn dun"/>`).join("");
   return `<svg class="mascot buddy st-${staat} dier-${m.dier}" viewBox="0 0 160 150" role="img" aria-label="${esc(m.naam)}, ${d.l.toLowerCase()}${staat === "slaap" ? ", slaapt" : staat === "moe" ? ", geeft je een knuffel" : staat === "blij" ? ", danst" : ""}">
     <defs><filter id="${id}" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="${buddyNr % 7}"/><feDisplacementMap in="SourceGraphic" scale="2.4"/></filter></defs>
-    <ellipse cx="82" cy="142" rx="50" ry="4" fill="rgba(43,35,38,.08)"/>
+    <ellipse cx="82" cy="142" rx="50" ry="4" fill="rgba(36,86,166,.10)"/>
     <g class="b-heel" filter="url(#${id})" fill="${kl}" stroke="${INKT}" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round">
       ${d.achter}${d.lijf}
-      ${d.wangen.map(([x,y]) => `<ellipse cx="${x}" cy="${y}" rx="5.5" ry="3.2" fill="#FF9DBD" stroke="none" opacity=".75"/>`).join("")}
+      ${d.wangen.map(([x,y]) => `<ellipse cx="${x}" cy="${y}" rx="5.5" ry="3.2" fill="#E0587F" stroke="none" opacity=".22"/>`).join("")}
       ${d.gezicht}
       <g class="b-ogen b-open"><g class="b-pupil">${oog}</g></g><g class="b-ogen b-dicht">${dicht}</g><g class="b-ogen b-lach">${blij}</g>
       <g class="b-arm" style="transform-origin:${d.armO};--moe:${d.armMoe}">${d.arm}</g>
       ${acc}
     </g>
-    <path class="b-hart" d="M128 38 C128 32 120 30 118 36 C116 30 108 32 108 38 C108 45 118 50 118 50 C118 50 128 45 128 38 Z" fill="#FF7AA8" stroke="${INKT}" stroke-width="2.2"/>
+    <path class="b-hart" d="M128 38 C128 32 120 30 118 36 C116 30 108 32 108 38 C108 45 118 50 118 50 C118 50 128 45 128 38 Z" fill="#E0587F" stroke="none"/>
     <g class="b-zzz" fill="none" stroke="${INKT}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M118 34 h9 l-9 10 h9"/><path d="M134 18 h6 l-6 7 h6"/></g>
   </svg>`;
 }

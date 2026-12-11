@@ -1,4 +1,4 @@
-/* Luna op je laptop – zelfde stijl als de app ("Luna & maatje": roze, cyaan, inktlijnen) */
+/* Luna op je laptop – zelfde stijl als de app ("Luna in blauw": crème en kobaltblauw) */
 @font-face{font-family:"Gelasio";src:url(fonts/gelasio.woff) format("woff");font-weight:400 700;font-style:normal;font-display:swap}
 @font-face{font-family:"Gelasio";src:url(fonts/gelasio-italic.woff) format("woff");font-weight:400 700;font-style:italic;font-display:swap}
 @font-face{font-family:"DM Sans";src:url(fonts/dmsans.woff) format("woff");font-weight:300 800;font-display:swap}
@@ -67,85 +67,89 @@ details.disclose>summary::after{content:"";width:7px;height:7px;border-right:1.8
 details.disclose[open]>summary::after{transform:rotate(-135deg);margin-top:4px}
 details.disclose>.in{padding:0 14px 14px}
 
-  /* ================= HI-FI v2: "Luna & maatje" (speels, chic, handgetekend) =================
-     Warm gebroken wit · zacht roze #FDC5D7 en helder cyaan #0CC0DF als merkkleuren · donkere inktlijnen
-     Kaarten als zachte pastelvlakken, ruime witruimte, strakke sans-koppen, gestippelde scheidingen zoals op een bonnetje.
-     Regels (ui-skills/Vercel-richtlijnen): 4px-raster, tekst nooit in roze of cyaan (te weinig contrast) maar altijd inkt,
-     knoppen ≥44px, zichtbare focusring, beweging alleen als antwoord op iets of als het maatje iets 'zegt'. */
+  /* ================= HI-FI v3: "Luna in blauw" (chic, simpel, van nu) =================
+     Twee kleuren: crème papier en kobaltblauw, zoals een blauwe pen op een servetje. Eén zacht roze accent voor hart, menstruatie en 'let op'.
+     Lijntekeningen in hetzelfde blauw. Blauwe vlakken met crème tekst voor de belangrijkste acties, gestippelde lijnen ertussen.
+     Geen schaduwranden, geen pastelregenboog: rust, ruimte en één stem. */
   :root{
-    --bg:#FBF6EE; --card:#FFFDF9; --ink:#2B2326; --muted:#6E6266; --line:#EBDFD5; --line-strong:#2B2326;
-    --roze:#FDC5D7; --roze-soft:#FFEAF1; --roze-ink:#9E2F58; --cyaan:#0CC0DF; --cyaan-soft:#DDF7FC; --cyaan-ink:#05657A;
-    --accent:#FDC5D7; --accent-soft:#FFEAF1;
-    --sage:#0CC0DF; --sage-soft:#DDF7FC; --lav:#A08BE8; --lav-soft:#EEE9FF; --lav-ink:#4E3E99;
-    --period:#D9467A; --period-soft:#FFE1EB; --ochre:#F2A33A; --ochre-soft:#FFF0D9; --ochre-ink:#7A4A06;
+    --bg:#FAF5EA; --card:#FFFDF7; --ink:#1D2B4C; --muted:#5F6A84; --line:#E6DFD0; --line-strong:#2456A6;
+    --blauw:#2456A6; --blauw-2:#3B6CBB; --blauw-soft:#E7EEF8; --blauw-mid:#C9D8EF; --creme:#FFFBF1;
+    --roze:#E0587F; --roze-soft:#FBE4EB;
+    --accent:#2456A6; --accent-soft:#E7EEF8; --cyaan:#2456A6; --cyaan-soft:#E7EEF8; --cyaan-ink:#2456A6;
+    --sage:#2456A6; --sage-soft:#E7EEF8; --lav:#7C97CF; --lav-soft:#EDF1F9; --lav-ink:#2456A6;
+    --period:#E0587F; --period-soft:#FBE4EB; --ochre:#E0587F; --ochre-soft:#FBE4EB; --ochre-ink:#A3264F;
     --radius:20px; --radius-sm:14px;
     --serif:"DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   }
-  html,body{background:var(--bg)}
-  h1{font-family:var(--sans);font-weight:800;font-size:32px;letter-spacing:-1px;line-height:1.08}
-  h2{font-family:var(--sans);font-weight:750;font-size:20px;letter-spacing:-.4px}
+  html,body{background:var(--bg);color:var(--ink)}
+  h1{font-family:var(--sans);font-weight:700;font-size:30px;letter-spacing:-.9px;line-height:1.1}
+  h2{font-family:var(--sans);font-weight:700;font-size:19px;letter-spacing:-.3px}
   .bubble,.home-zin,.tipcard .t,.msg.luna,.moment .bubble,.rust .bubble{font-family:var(--sans);font-weight:500;letter-spacing:-.2px}
-  .card > b:first-child,.card-title{font-family:var(--sans);font-weight:750;font-size:18px;letter-spacing:-.3px}
-  .card{background:var(--card);border:1.5px solid var(--line);border-radius:var(--radius)}
-  .card.roze{background:var(--roze-soft);border-color:#F7CFDC}
-  .card.cyaan{background:var(--cyaan-soft);border-color:#B5EAF4}
-  /* knoppen: een 'sticker' met inktlijn; indrukken = zakt een stukje */
-  .btn{background:var(--roze);color:var(--ink);border:2px solid var(--ink);border-radius:16px;box-shadow:0 3px 0 var(--ink);font-weight:700;
-    transition:transform .08s,box-shadow .08s,background .2s}
-  .btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
-  .btn.accent{background:var(--roze);color:var(--ink)}
-  .btn.cyaan{background:var(--cyaan);color:var(--ink)}
-  .btn.secondary{background:var(--card);color:var(--ink);border-color:var(--ink);box-shadow:none}
-  .btn.secondary:active{transform:translateY(1px)}
-  .btn.danger{background:var(--card);color:var(--period);border-color:var(--period);box-shadow:none}
-  .btn.lopend{background:var(--cyaan-soft);border-color:var(--ink)}
-  .btn:disabled{box-shadow:none;transform:none}
-  .btn.sm{border-radius:12px;box-shadow:0 2px 0 var(--ink)}
-  .btn.secondary.sm{box-shadow:none}
-  .link,.tipcard .go{color:var(--ink);text-decoration-color:var(--cyaan);text-decoration-thickness:2px}
-  .tipcard .go{text-decoration:underline;text-underline-offset:4px}
-  :focus-visible{outline:2.5px solid var(--cyaan);outline-offset:3px}
-  input[type=email],input[type=password],input[type=text],input[type=date],input[type=number],input[type=time],textarea{border:1.5px solid var(--line);border-radius:14px;background:#fff}
-  input:focus,textarea:focus{border-color:var(--ink);box-shadow:0 0 0 3px var(--cyaan-soft)}
+  .card > b:first-child,.card-title{font-family:var(--sans);font-weight:700;font-size:17px;letter-spacing:-.2px}
+  .card{background:var(--card);border:0;border-radius:var(--radius);box-shadow:0 1px 0 rgba(29,43,76,.04),0 8px 24px -14px rgba(36,86,166,.22)}
+  .card.roze,.card.cyaan,.card.blauw-zacht{background:var(--blauw-soft);box-shadow:none}
+  .card.blauw{background:var(--blauw);color:var(--creme);box-shadow:none}
+  .card.blauw .muted,.card.blauw .small{color:#DCE6F6}
+  /* knoppen: blauw vlak met crème tekst; secundair = blauwe lijn */
+  .btn{background:var(--blauw);color:var(--creme);border:1.5px solid var(--blauw);border-radius:16px;box-shadow:none;font-weight:650;transition:transform .1s,background .2s}
+  .btn:active{transform:scale(.985);box-shadow:none}
+  .btn.accent,.btn.cyaan{background:var(--blauw);color:var(--creme)}
+  .btn.secondary{background:transparent;color:var(--blauw);border-color:var(--blauw)}
+  .btn.secondary:active{transform:scale(.985)}
+  .btn.danger{background:transparent;color:var(--roze);border-color:var(--roze)}
+  .btn.lopend{background:var(--blauw-soft);color:var(--blauw);border-color:var(--blauw-soft)}
+  .btn.sm,.btn.secondary.sm{box-shadow:none;border-radius:12px}
+  .textbtn{color:var(--blauw)}
+  .link,.tipcard .go{color:var(--blauw);text-decoration-color:currentColor;text-decoration-thickness:1px}
+  :focus-visible{outline:2px solid var(--blauw);outline-offset:3px}
+  input[type=email],input[type=password],input[type=text],input[type=date],input[type=number],input[type=time],textarea{border:1.5px solid var(--line);border-radius:14px;background:var(--card)}
+  input:focus,textarea:focus{border-color:var(--blauw);box-shadow:0 0 0 3px var(--blauw-soft)}
   .choice{border:1.5px solid var(--line);border-radius:16px;background:var(--card)}
-  .choice.sel{background:var(--roze);border-color:var(--ink);color:var(--ink)}
-  .choice.sel .lbl{color:var(--ink)}
-  .choice.sel .radio{border-color:var(--ink)} .choice.sel .radio::after{background:var(--ink)}
-  .chip{border:1.5px solid var(--line);background:var(--card)}
-  .chip.sel{background:var(--cyaan);border-color:var(--ink);color:var(--ink);font-weight:650}
-  .progress{height:8px;border-radius:8px;background:var(--roze-soft);border:1.5px solid var(--ink)}
-  .progress > i{background:var(--roze);border-right:1.5px solid var(--ink)}
-  input[type=range]::-webkit-slider-runnable-track{height:10px;border-radius:10px;border:1.5px solid var(--ink);background:linear-gradient(to right,var(--roze) var(--p,50%),#fff var(--p,50%))}
-  input[type=range]::-webkit-slider-thumb{width:30px;height:30px;background:var(--cyaan);border:2px solid var(--ink);margin-top:-12px}
-  .bigval{font-family:var(--sans);font-weight:800;letter-spacing:-1.5px}
-  .bar{height:8px;border-radius:8px;background:#fff;border:1.5px solid var(--ink)}
-  .bar>b{background:var(--roze);border-radius:0}
-  .stat,.list .item,.hist-item,.rowlink,.plan-item{border-bottom-style:dashed;border-bottom-width:1.5px}
+  .choice:hover{border-color:var(--blauw-mid)}
+  .choice.sel{background:var(--blauw);border-color:var(--blauw);color:var(--creme)}
+  .choice.sel .lbl{color:#DCE6F6}
+  .choice.sel .radio{border-color:var(--creme)} .choice.sel .radio::after{background:var(--creme)}
+  .chip{border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+  .chip.sel{background:var(--blauw);border-color:var(--blauw);color:var(--creme);font-weight:600}
+  .progress{height:4px;border-radius:4px;background:var(--blauw-soft);border:0}
+  .progress > i{background:var(--blauw);border:0}
+  input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;border:0;background:linear-gradient(to right,var(--blauw) var(--p,50%),var(--blauw-mid) var(--p,50%))}
+  input[type=range]::-webkit-slider-thumb{width:26px;height:26px;background:var(--creme);border:2px solid var(--blauw);margin-top:-11px}
+  .bigval{font-family:var(--sans);font-weight:700;letter-spacing:-1.5px;color:var(--blauw)}
+  .bar{height:5px;border-radius:5px;background:var(--blauw-soft);border:0}
+  .bar>b{background:var(--blauw);border-radius:5px}
+  .stat,.list .item,.hist-item,.rowlink,.plan-item{border-bottom:1.5px dashed var(--line)}
   .list{border-top:1.5px dashed var(--line)}
-  .list .item .v,.stat b,.hist-date{font-family:var(--sans);font-weight:750}
-  .pill{background:var(--cyaan-soft);color:var(--cyaan-ink)}
-  .rows,details.disclose{border:1.5px solid var(--line);border-radius:var(--radius)}
-  .rowlink .ic{background:var(--roze-soft)}
-  .demo-banner::before{background:var(--cyaan)}
-  .toast{background:var(--ink);border-radius:16px}
+  .list .item .v,.stat b,.hist-date{font-family:var(--sans);font-weight:700;color:var(--blauw)}
+  .pill{background:var(--blauw-soft);color:var(--blauw)}
+  .pill.letop,.pill.period{background:var(--roze-soft);color:#A3264F}
+  .rows,details.disclose{border:0;border-radius:var(--radius);box-shadow:0 8px 24px -14px rgba(36,86,166,.22)}
+  .rowlink .ic{background:var(--blauw-soft)}
+  .rowlink .ic svg{stroke:var(--blauw)}
+  .demo-banner::before{background:var(--blauw)}
+  .toast{background:var(--blauw);color:var(--creme);border-radius:16px}
+  .eyebrow{color:var(--blauw)}
   /* Vandaag */
-  .ring-wrap .ring-luna .mascot{width:132px;height:124px}
-  .ring-cap .fase{font-family:var(--sans);font-style:normal;font-weight:750;letter-spacing:-.3px}
-  .tipcard{background:var(--roze-soft);border-color:#F7CFDC}
+  .dateline{color:var(--blauw);font-weight:600}
+  .ring-wrap .ring-luna .mascot{width:136px;height:128px}
+  .ring-cap .fase{font-family:var(--sans);font-style:normal;font-weight:700;letter-spacing:-.3px;color:var(--ink)}
+  .tipcard{background:var(--card)}
+  .tipcard .lab{color:var(--blauw)}
   .tipcard .av svg{width:62px;height:58px}
   .mascot{width:88px;height:82px}
   .moment .mascot{width:170px;height:160px}
   .preview-luna .mascot{width:180px;height:168px}
-  .rust .adem::before{background:var(--cyaan-soft);border:2px dashed var(--cyaan)}
+  .rust .adem::before{background:var(--blauw-soft);border:1.5px dashed var(--blauw-mid)}
   .rust .adem .mascot{width:150px;height:140px}
-  .rust .klok{font-family:var(--sans);font-weight:800;letter-spacing:-2px}
-  .debrief-taak{font-family:var(--sans);font-weight:750;letter-spacing:-.4px}
-  .eerste-stap{background:var(--cyaan-soft);border:1.5px solid #B5EAF4}
-  .eerste-stap .eyebrow{color:var(--cyaan-ink)}
-  .pdag .dd,.pdag .dd .nr{font-family:var(--sans);font-weight:800}
-  .pdag.vandaag .dd .nr{color:var(--ink);background:var(--cyaan);border-radius:10px;padding:0 6px;border:1.5px solid var(--ink)}
-  .voorstel{border-left:4px solid var(--ochre);border-radius:14px}
-  .swatch{border:2px solid var(--line)} .swatch.sel{border-color:var(--ink);box-shadow:inset 0 0 0 3px #fff}
+  .rust .klok{font-family:var(--sans);font-weight:700;letter-spacing:-2px;color:var(--blauw)}
+  .debrief-taak{font-family:var(--sans);font-weight:700;letter-spacing:-.4px}
+  .eerste-stap{background:var(--blauw-soft);border:0}
+  .eerste-stap .eyebrow{color:var(--blauw)}
+  .pdag .dd,.pdag .dd .nr{font-family:var(--sans);font-weight:700}
+  .pdag.vandaag .dd .nr{color:var(--creme);background:var(--blauw);border-radius:10px;padding:0 6px}
+  .pdag{border-top:1.5px dashed var(--line)}
+  .voorstel{background:var(--card);border:0;border-left:3px solid var(--roze);border-radius:14px;box-shadow:0 6px 18px -12px rgba(36,86,166,.25)}
+  .swatch{border:2px solid var(--line)} .swatch.sel{border-color:var(--blauw);box-shadow:inset 0 0 0 3px var(--bg)}
 
   /* ---------- cycle buddy: lijntekening + bewegingen per energie ---------- */
   .buddy{overflow:visible}
@@ -183,5 +187,5 @@ details.disclose>.in{padding:0 14px 14px}
   @media (prefers-reduced-motion:reduce){.buddy *{animation:none!important}.buddy.st-moe .b-hart{opacity:1}.buddy.st-slaap .b-zzz{opacity:1}.buddy.st-moe .b-arm{transform:rotate(var(--moe))}}
 .head svg{width:62px;height:58px}
 .groot svg,.groot .mascot{width:150px;height:140px}
-.rust .adem::before{background:var(--cyaan-soft);border:2px dashed var(--cyaan)}
+
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
