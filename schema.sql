@@ -181,7 +181,7 @@ create table if not exists public.notification_log (id bigint generated always a
 create table if not exists public.planning_events (id bigint generated always as identity primary key,
   user_id uuid not null references auth.users(id) on delete cascade, created_at timestamptz not null default now(),
   item_date date, category text, forecast int, phase text,
-  action text not null check (action in ('agenda_gekoppeld','voorstel_getoond','verplaatst','genegeerd','categorie_aangepast','taak_toegevoegd','export')));
+  action text not null check (action in ('agenda_gekoppeld','voorstel_getoond','verplaatst','genegeerd','categorie_aangepast','taak_toegevoegd','export','voorstel_geaccepteerd','rustblok_toegevoegd','taak_afgerond')));
 -- (zelfde RLS-lus als hierboven voor push_subscriptions, notification_log, planning_events)
 
 -- Geheimen (VAPID-sleutel, cron-geheim) staan in Supabase Vault, alleen leesbaar voor de server:
