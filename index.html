@@ -15,177 +15,330 @@
 <style>
   /* ================= HI-FI: "Luna als almanak" (editorial & volwassen) =================
      Papier: maanlicht-grijs · Inkt: aubergine-nacht · Actie: moerbei · Rust: salie · Let op: oker
-     Letters: Gelasio (koppen, verhalend) + DM Sans (bediening, goed leesbaar als je moe bent) */
+     Letters: Gelasio (koppen, alles wat Luna zegt) + DM Sans (bediening, goed leesbaar als je moe bent)
+     Eén opvallend element per scherm (de ring / Luna); de rest is stil. */
   @font-face{font-family:"Gelasio";src:url(fonts/gelasio.woff) format("woff");font-weight:400 700;font-style:normal;font-display:swap}
   @font-face{font-family:"Gelasio";src:url(fonts/gelasio-italic.woff) format("woff");font-weight:400 700;font-style:italic;font-display:swap}
   @font-face{font-family:"DM Sans";src:url(fonts/dmsans.woff) format("woff");font-weight:300 800;font-style:normal;font-display:swap}
   :root{
-    --bg:#F0EFF2; --card:#FAFAFB; --ink:#231B2E; --muted:#6D6578; --line:#DAD6DF;
+    /* kleur */
+    --bg:#F0EFF2; --card:#FAFAFB; --ink:#231B2E; --muted:#6D6578; --line:#DAD6DF; --line-strong:#8A8396;
     --accent:#7A2E55; --accent-soft:#F1E3EA; --sage:#4F7263; --sage-soft:#E1EAE4;
-    --lav:#6F5E9B; --lav-soft:#E8E4F1; --period:#9C2F45; --ochre:#A86B1F; --ochre-soft:#F3E7D3;
-    --radius:14px; --shadow:none;
+    --lav:#6F5E9B; --lav-soft:#E8E4F1; --lav-ink:#4F4178; --period:#9C2F45; --period-soft:#F2DFE3;
+    --ochre:#A86B1F; --ochre-soft:#F3E7D3; --ochre-ink:#74490F;
+    /* typeschaal (px): 12.5 · 14.5 · 17 · 20 · 24 · 34 */
+    --t-xs:12.5px; --t-sm:14.5px; --t-md:17px; --t-lg:20px; --t-xl:24px; --t-2xl:34px;
+    /* ruimteschaal (px): 4 · 8 · 12 · 16 · 24 · 32 · 48 */
+    --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s7:48px;
+    --radius:14px; --radius-sm:10px; --shadow:none; --tap:44px;
     --serif:"Gelasio", Georgia, "Times New Roman", serif;
     --sans:"DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:17px;line-height:1.5;
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:var(--t-md);line-height:1.5;
     -webkit-font-smoothing:antialiased;font-feature-settings:"ss01"}
   button,input,textarea,select{font:inherit;color:inherit}
   .app{max-width:480px;margin:0 auto;min-height:100vh;min-height:100dvh;
     padding:calc(env(safe-area-inset-top) + 20px) 22px calc(env(safe-area-inset-bottom) + 104px)}
-  h1{font-family:var(--serif);font-weight:500;font-size:34px;line-height:1.12;margin:6px 0 10px;letter-spacing:-.4px}
-  h2{font-family:var(--serif);font-weight:500;font-size:22px;line-height:1.25;margin:26px 0 10px}
+  .app.zonder-tabs{padding-bottom:calc(env(safe-area-inset-bottom) + 40px)}
+  h1{font-family:var(--serif);font-weight:500;font-size:var(--t-2xl);line-height:1.12;margin:var(--s1) 0 var(--s3);letter-spacing:-.4px}
+  h2{font-family:var(--serif);font-weight:500;font-size:var(--t-lg);line-height:1.25;margin:var(--s6) 0 var(--s2)}
+  h1 + .lead{margin-top:calc(-1 * var(--s1))}
+  .lead{color:var(--muted);margin:0 0 var(--s4)}
   b,strong{font-weight:650}
   p{margin:6px 0}
-  .muted{color:var(--muted)} .small{font-size:14.5px;line-height:1.45}
-  :focus-visible{outline:2px solid var(--lav);outline-offset:3px;border-radius:6px}
+  .muted{color:var(--muted)} .small{font-size:var(--t-sm);line-height:1.45} .xs{font-size:var(--t-xs)}
+  .eyebrow{display:block;font-family:var(--sans);font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.1px;margin:0 0 2px}
+  .center{text-align:center} .mt0{margin-top:0} .mt2{margin-top:var(--s2)} .mt3{margin-top:var(--s3)} .mt4{margin-top:var(--s4)} .mt5{margin-top:var(--s5)}
+  .stack{display:grid;gap:var(--s3)}
+  :focus{outline:none}
+  :focus-visible{outline:2px solid var(--lav);outline-offset:3px;border-radius:8px}
+  .btn:focus-visible,.choice:focus-visible,.chip:focus-visible{outline-color:var(--ink)}
 
   /* vlakken: geen zwevende kaarten met schaduw, maar rustige papiervlakken met een lijn */
-  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px 18px;margin:14px 0}
-  .card > b:first-child{font-family:var(--serif);font-weight:500;font-size:19px;display:block;margin-bottom:2px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:var(--s4) 18px;margin:var(--s3) 0}
+  .card > b:first-child,.card-title{font-family:var(--serif);font-weight:500;font-size:19px;line-height:1.3;display:block;margin-bottom:2px}
+  .card > :last-child{margin-bottom:0}
 
-  .btn{display:block;width:100%;border:0;border-radius:12px;padding:15px 18px;font-weight:600;font-size:17px;letter-spacing:.1px;
-    background:var(--ink);color:#fff;cursor:pointer;transition:transform .08s,opacity .2s,background .2s;text-align:center}
-  .btn:active{transform:scale(.985)} .btn:disabled{opacity:.38}
-  .btn.secondary{background:transparent;color:var(--ink);border:1px solid var(--ink)}
-  .btn.accent{background:var(--accent)}
-  .btn.danger{background:transparent;color:var(--period);border:1px solid #D9B3BD}
+  /* knoppen: primair = moerbei (één per scherm), secundair = omlijnd, stil = tekstknop */
+  .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;border:1px solid transparent;border-radius:12px;padding:13px 18px;
+    font-weight:600;font-size:var(--t-md);letter-spacing:.1px;line-height:1.25;background:var(--accent);color:#fff;cursor:pointer;text-align:center;text-decoration:none;
+    transition:transform .08s,opacity .2s,background .2s,border-color .2s}
+  .btn:active{transform:scale(.985)} .btn:disabled{opacity:.38;cursor:default}
+  .btn.secondary{background:transparent;color:var(--ink);border-color:var(--line-strong)}
+  .btn.secondary:hover{border-color:var(--ink)}
+  .btn.accent{background:var(--accent);color:#fff}
+  .btn.danger{background:transparent;color:var(--period);border-color:#C98C9A}
+  .btn.sm{min-height:var(--tap);padding:9px 14px;font-size:15px;border-radius:10px}
+  .btn.lopend{background:transparent;color:var(--ink);border-color:var(--sage)}
+  .btn .dot{width:8px;height:8px;border-radius:50%;background:var(--sage);flex:none}
   .row{display:flex;gap:10px} .row>*{flex:1}
-  label.field{display:block;margin:16px 0 6px;font-weight:600;font-size:15px}
-  input[type=email],input[type=password],input[type=text],input[type=date],input[type=number],input[type=time],textarea{
-    width:100%;border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:#fff;outline:none;transition:border-color .15s}
-  input:focus,textarea:focus{border-color:var(--ink)}
-  textarea{min-height:120px;resize:vertical;line-height:1.5}
+  .textbtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--tap);background:none;border:0;padding:0 var(--s2);
+    color:var(--muted);font-size:var(--t-sm);font-weight:600;cursor:pointer;text-decoration:none}
+  .textbtn:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+  .textbtn.danger{color:var(--period)}
+  .textbtn.block{display:flex;width:100%}
+  .textbtn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
   .link{background:none;border:0;color:var(--accent);font-weight:600;padding:6px 0;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
-  .error{color:var(--period);font-size:15px;margin-top:8px}
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);margin:-10px 0 var(--s2) calc(-1 * var(--s2))}
+  .topbar .meta{font-size:var(--t-sm);color:var(--muted);text-align:right}
+
+  /* formulieren */
+  label.field{display:block;margin:var(--s4) 0 6px;font-weight:600;font-size:15px}
+  label.field .muted{font-weight:500}
+  input[type=email],input[type=password],input[type=text],input[type=date],input[type=number],input[type=time],textarea{
+    width:100%;min-height:48px;border:1px solid var(--line);border-radius:var(--radius-sm);padding:12px 14px;background:#fff;outline:none;transition:border-color .15s,box-shadow .15s}
+  input:focus,textarea:focus{border-color:var(--ink);box-shadow:0 0 0 3px var(--lav-soft)}
+  ::placeholder{color:#8F889A}
+  textarea{min-height:120px;resize:vertical;line-height:1.5}
+  .hint{font-size:var(--t-sm);color:var(--muted);margin:6px 0 0}
+  .error{color:var(--period);font-size:15px;margin-top:var(--s2)}
   .hidden{display:none!important}
 
+  /* notities: korte uitleg of waarschuwing, met een lijn links (geen gekleurde blokken) */
+  .note,.why{font-size:var(--t-sm);color:var(--muted);border-left:2px solid var(--lav);padding:2px 0 2px 12px;margin-top:10px;line-height:1.5}
+  .note.warn{border-left-color:var(--ochre);color:var(--ink);background:var(--ochre-soft);border-radius:0 10px 10px 0;padding:10px 12px}
+  .note b{color:var(--ink)}
+
   /* Luna + wat ze zegt: links uitgelijnd, als een citaat in een tijdschrift */
-  .mascot-wrap{display:grid;grid-template-columns:96px 1fr;gap:14px;align-items:center;margin:4px 0 14px}
+  .mascot-wrap{display:grid;grid-template-columns:84px 1fr;gap:14px;align-items:center;margin:var(--s1) 0 var(--s4)}
   .mascot-wrap .mascot-slot{grid-column:1;grid-row:1}
-  .bubble{grid-column:2;grid-row:1;font-family:var(--serif);font-size:20px;line-height:1.35;font-weight:400;text-align:left;margin:0}
+  .bubble{grid-column:2;grid-row:1;font-family:var(--serif);font-size:var(--t-lg);line-height:1.35;font-weight:400;text-align:left;margin:0}
   .bubble b{font-weight:600}
   .mascot-wrap.solo{grid-template-columns:1fr;justify-items:center}
-  .mascot{width:96px;height:84px;overflow:visible}
+  .mascot{width:84px;height:74px;overflow:visible}
   .mascot .lijf{transform-origin:75px 120px;animation:adem 5s ease-in-out infinite}
   .mascot .ogen{animation:knipper 6s infinite;transform-origin:75px 70px}
   @keyframes adem{0%,100%{transform:scale(1,1)}50%{transform:scale(1.02,.975)}}
   @keyframes knipper{0%,95%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
-  @media (prefers-reduced-motion:reduce){.mascot .lijf,.mascot .ogen{animation:none}}
+
+  /* een 'moment': Luna groot in het midden, één zin, één knop (na invullen, klaar met rusten) */
+  .moment{display:flex;flex-direction:column;align-items:center;text-align:center;padding:var(--s7) 0 var(--s5)}
+  .moment .mascot{width:150px;height:131px}
+  .moment .bubble{font-size:var(--t-xl);line-height:1.3;text-align:center;max-width:320px;margin-top:var(--s4)}
+  .moment .sub{color:var(--muted);font-size:var(--t-sm);max-width:320px;margin-top:var(--s2)}
 
   /* stappen */
-  .progress{display:flex;gap:4px;margin:4px 0 14px}
-  .progress i{flex:1;height:3px;border-radius:2px;background:var(--line)}
-  .progress i.on{background:var(--ink)}
-  .why{font-size:14.5px;color:var(--muted);background:transparent;border-left:2px solid var(--lav);border-radius:0;padding:4px 0 4px 12px;margin-top:10px}
-  .choices{display:grid;gap:8px;margin-top:8px}
+  .progress{height:2px;background:var(--line);border-radius:2px;margin:0 0 var(--s5);overflow:hidden}
+  .progress > i{display:block;height:100%;background:var(--ink);border-radius:2px;transition:width .3s ease}
+  .choices{display:grid;gap:var(--s2);margin-top:var(--s1)}
+  .choices.two{grid-template-columns:1fr 1fr}
   .choices.five{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-  .choices.five .choice{padding:12px 2px}
-  .choice{border:1px solid var(--line);background:#fff;border-radius:12px;padding:13px 12px;cursor:pointer;text-align:center;font-weight:550;transition:border-color .15s,background .15s}
-  .choice .emo{font-size:26px;display:block;line-height:1.25}
-  .choice .lbl{font-size:12.5px;color:var(--muted);font-weight:500}
+  .choices.five .choice{padding:10px 2px 8px;display:flex;flex-direction:column;align-items:center;gap:4px}
+  .choice{min-height:52px;border:1px solid var(--line);background:#fff;border-radius:12px;padding:13px 14px;cursor:pointer;text-align:center;font-weight:550;
+    transition:border-color .15s,background .15s,color .15s}
+  .choice:hover{border-color:var(--line-strong)}
+  .choice.left{text-align:left;display:flex;gap:12px;align-items:center}
+  .choice .face{width:30px;height:30px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round}
+  .choice .lbl{font-size:var(--t-xs);color:var(--muted);font-weight:500;line-height:1.2}
   .choice.sel{border-color:var(--ink);background:var(--ink);color:#fff}
   .choice.sel .lbl{color:#D9D3E2}
-  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-  .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;cursor:pointer;font-size:15px;transition:background .15s,border-color .15s}
+  .choice .radio{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line-strong);flex:none;position:relative}
+  .choice.sel .radio{border-color:#fff}
+  .choice.sel .radio::after{content:"";position:absolute;inset:4px;border-radius:50%;background:#fff}
+  .chips{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s1)}
+  .chip{min-height:40px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;cursor:pointer;font-size:15px;line-height:1.3;transition:background .15s,border-color .15s}
+  .chip:hover{border-color:var(--line-strong)}
   .chip.sel{border-color:var(--ink);background:var(--ink);color:#fff}
-  input[type=range]{width:100%;height:36px;accent-color:var(--ink)}
-  .range-labels{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
-  .stepnav{display:flex;gap:10px;margin-top:22px}
+  .chip.mini{min-height:28px;font-size:12.5px;padding:3px 10px;color:var(--muted)}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent;margin:0;cursor:pointer}
+  input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(to right,var(--ink) var(--p,50%),var(--line) var(--p,50%))}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:#fff;border:1.5px solid var(--ink);margin-top:-12px}
+  input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:var(--line)}
+  input[type=range]::-moz-range-progress{height:4px;border-radius:4px;background:var(--ink)}
+  input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#fff;border:1.5px solid var(--ink)}
+  .range-labels{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--muted)}
+  .bigval{font-family:var(--serif);font-size:44px;line-height:1;color:var(--ink);text-align:center;margin:var(--s2) 0 0;font-variant-numeric:tabular-nums}
+  .helpers{display:flex;flex-wrap:wrap;gap:0 var(--s2);margin:var(--s2) 0 0 calc(-1 * var(--s2))}
+  .stepnav{display:flex;gap:10px;margin-top:var(--s5)}
   .stepnav .btn{flex:1}
+  .stepnav .btn.secondary{flex:0 0 34%}
 
   /* lijsten en cijfers */
-  .stat{display:flex;justify-content:space-between;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--line)}
+  .stat{display:flex;justify-content:space-between;align-items:center;gap:var(--s4);padding:11px 0;border-bottom:1px solid var(--line)}
   .stat:last-child{border-bottom:0}
-  .stat b{font-family:var(--serif);font-weight:500;font-size:19px}
-  .pill{display:inline-block;font-size:13px;border-radius:999px;padding:2px 10px;background:var(--sage-soft);color:var(--sage);font-weight:600;font-family:var(--sans)}
-  .pill.period{background:#F2DFE3;color:var(--period)}
-  .hist-item{display:grid;grid-template-columns:62px 1fr auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+  .stat > span:first-child{color:var(--muted);font-size:15px}
+  .stat b{font-family:var(--serif);font-weight:500;font-size:18px;text-align:right;display:inline-flex;align-items:center;gap:6px}
+  .stat b.tekst{font-family:var(--sans);font-size:15px;font-weight:550}
+  .stat .face{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round}
+  .pill{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;line-height:1.5;border-radius:999px;padding:1px 9px;background:var(--sage-soft);color:#3D5A4D;font-weight:600;font-family:var(--sans);white-space:nowrap}
+  .pill.period{background:var(--period-soft);color:var(--period)}
+  .pill.letop{background:var(--ochre-soft);color:var(--ochre-ink)}
+  .pill.lav{background:var(--lav-soft);color:var(--lav-ink)}
+  .hist-item{display:grid;grid-template-columns:58px 1fr 26px;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
   .hist-item:last-child{border-bottom:0}
-  .hist-date{font-family:var(--serif);font-weight:600;font-size:16px;line-height:1.2}
+  .hist-date{font-family:var(--serif);font-weight:500;font-size:16px;line-height:1.2}
   .hist-date span{display:block;font-family:var(--sans);font-weight:500;color:var(--muted);font-size:12px}
-  .bar{height:6px;border-radius:6px;background:var(--line);overflow:hidden}
-  .bar>b{display:block;height:100%;background:var(--ink)}
-  .strip{display:flex;align-items:flex-end;gap:3px;height:70px;margin-top:8px}
+  .hist-item .face{width:22px;height:22px;stroke:var(--muted);fill:none;stroke-width:1.6;stroke-linecap:round}
+  .hist-sub{font-size:13px;color:var(--muted);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;gap:6px;align-items:center}
+  .pdot{width:7px;height:7px;border-radius:50%;background:var(--period);display:inline-block;flex:none}
+  .bar{height:4px;border-radius:4px;background:var(--line);overflow:hidden}
+  .bar>b{display:block;height:100%;background:var(--ink);border-radius:4px}
+  .strip{display:flex;align-items:flex-end;gap:3px;height:72px;margin-top:var(--s3)}
   .strip>div{flex:1;border-radius:3px 3px 0 0;background:var(--lav);min-height:3px;position:relative}
   .strip>div.p{background:var(--period)}
   .strip>div.empty{background:var(--line)}
+  .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--muted);margin-top:var(--s3)}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:0}
+
+  /* rijen: instellingen en doorklikken (Mijn data) */
+  .rows{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);margin:var(--s3) 0;overflow:hidden}
+  .rowlink{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;width:100%;min-height:64px;padding:12px 16px;background:none;border:0;
+    border-bottom:1px solid var(--line);text-align:left;cursor:pointer;color:inherit;text-decoration:none;font:inherit}
+  .rowlink:last-child{border-bottom:0}
+  .rowlink:hover{background:#fff}
+  .rowlink .ic{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;background:var(--bg)}
+  .rowlink .ic svg{width:22px;height:22px;stroke:var(--ink);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .rowlink .ic .mascot{width:38px;height:33px}
+  .rowlink .tt{font-weight:600;display:block;line-height:1.3}
+  .rowlink .st{font-size:var(--t-sm);color:var(--muted);display:block;line-height:1.35}
+  .rowlink .chev{width:18px;height:18px;stroke:var(--muted);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  details.disclose{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);margin:var(--s3) 0}
+  details.disclose > summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:12px 16px;cursor:pointer;font-weight:600}
+  details.disclose > summary::-webkit-details-marker{display:none}
+  details.disclose > summary .st{display:block;font-weight:500;font-size:var(--t-sm);color:var(--muted)}
+  details.disclose > summary::after{content:"";width:8px;height:8px;border-right:1.8px solid var(--muted);border-bottom:1.8px solid var(--muted);transform:rotate(45deg);margin:-4px 4px 0 0;transition:transform .2s;flex:none}
+  details.disclose[open] > summary::after{transform:rotate(-135deg);margin-top:4px}
+  details.disclose > .in{padding:0 16px 16px}
+  details > summary{list-style-position:outside}
+  ul.plain{padding-left:18px;margin:var(--s2) 0 0} ul.plain li{margin:4px 0}
 
   /* navigatie: lijn-iconen in plaats van emoji */
-  nav.tabs{position:fixed;left:0;right:0;bottom:0;background:rgba(240,239,242,.92);backdrop-filter:blur(14px);
+  nav.tabs{position:fixed;left:0;right:0;bottom:0;background:rgba(240,239,242,.94);backdrop-filter:blur(14px);
     -webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);
-    padding:6px 8px calc(env(safe-area-inset-bottom) + 6px);display:flex;justify-content:center;z-index:6}
+    padding:4px 4px calc(env(safe-area-inset-bottom) + 4px);display:flex;justify-content:center;z-index:6}
   nav.tabs .inner{max-width:480px;width:100%;display:flex}
-  nav.tabs button{flex:1;background:none;border:0;padding:6px 0 4px;color:var(--muted);font-size:11.5px;font-weight:550;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px}
+  nav.tabs button{flex:1;min-width:0;min-height:54px;background:none;border:0;padding:6px 0 4px;color:var(--muted);font-size:11.5px;font-weight:550;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+  nav.tabs button .tl{white-space:nowrap;letter-spacing:-.1px}
   nav.tabs button svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
   nav.tabs button.on{color:var(--ink)}
   nav.tabs button.on svg{stroke-width:2}
-  .demo-banner{background:var(--ochre-soft);color:#6B4A12;border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:12px}
-  .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 92px);transform:translateX(-50%);
-    background:var(--ink);color:#fff;padding:11px 16px;border-radius:12px;font-size:15px;z-index:20;max-width:90vw}
-  .consent-list li{margin:6px 0}
+  .demo-banner{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12.5px;margin:-8px 0 var(--s4);line-height:1.35}
+  .demo-banner::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ochre);flex:none}
+  .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);
+    background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;font-size:15px;z-index:20;max-width:min(90vw,420px);width:max-content;text-align:center;
+    animation:toastIn .25s ease-out}
+  nav.tabs.hidden ~ .toast{bottom:calc(env(safe-area-inset-bottom) + 24px)}
+  @keyframes toastIn{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}
+  dl.consent{margin:var(--s2) 0 0}
+  dl.consent dt{font-weight:650;margin-top:var(--s3);font-size:15px}
+  dl.consent dd{margin:2px 0 0;font-size:var(--t-sm);line-height:1.5}
 
   /* Vandaag: de cyclusring is het ene opvallende element */
-  .dateline{font-size:14.5px;color:var(--muted);margin:0}
-  .ring-wrap{position:relative;width:min(300px,78vw);margin:10px auto 4px}
+  .dateline{font-size:var(--t-sm);color:var(--muted);margin:0}
+  .ring-wrap{position:relative;width:min(300px,78vw);margin:var(--s2) auto var(--s1)}
   .ring-wrap svg.ring{width:100%;height:auto;display:block}
   .ring-wrap .ring-luna{position:absolute;left:50%;top:50%;transform:translate(-50%,-56%)}
   .ring-wrap .ring-luna .mascot{width:118px;height:103px}
-  .ring-cap{text-align:center;margin:0 0 18px}
-  .ring-cap .fase{font-family:var(--serif);font-style:italic;font-size:20px}
-  .ring-cap .dag{font-size:14.5px;color:var(--muted)}
-  .actions{display:grid;gap:10px;margin:8px 0 4px}
-  .actions .hint{font-size:14px;color:var(--muted);text-align:center;margin:-2px 0 2px}
-  .list{border-top:1px solid var(--line);margin:22px 0 0}
+  .ring-cap{text-align:center;margin:0 0 var(--s5)}
+  .ring-cap .fase{font-family:var(--serif);font-style:italic;font-size:var(--t-lg)}
+  .ring-cap .dag{font-size:var(--t-sm);color:var(--muted)}
+  .home-zin{font-family:var(--serif);font-size:var(--t-lg);line-height:1.35;margin:0 0 var(--s4)}
+  .actions{display:grid;gap:10px;margin:var(--s2) 0 var(--s1)}
+  .actions .hint{text-align:center;margin:-2px 0 2px}
+  .list{border-top:1px solid var(--line);margin:var(--s5) 0 0}
   .list .item{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:baseline;padding:14px 0;border-bottom:1px solid var(--line)}
-  .list .item .k{color:var(--muted);font-size:14.5px}
+  .list .item .k{color:var(--muted);font-size:var(--t-sm)}
   .list .item .v{font-family:var(--serif);font-size:19px}
 
   /* tip van Luna */
-  .tipcard{display:grid;grid-template-columns:64px 1fr;gap:14px;align-items:center;cursor:pointer;text-align:left;width:100%;font:inherit;color:inherit}
-  .tipcard .av svg{width:64px;height:56px}
+  .tipcard{display:grid;grid-template-columns:60px 1fr;gap:14px;align-items:center;cursor:pointer;text-align:left;width:100%;font:inherit;color:inherit}
+  .tipcard .av svg{width:60px;height:53px}
   .tipcard .t{font-family:var(--serif);font-size:17.5px;line-height:1.4}
   .tipcard .lab{display:block;font-family:var(--sans);font-size:13px;font-weight:600;color:var(--muted);margin-bottom:2px}
-  .tipcard .go{display:block;font-family:var(--sans);font-size:14.5px;font-weight:600;color:var(--accent);margin-top:6px}
+  .tipcard .go{display:block;font-family:var(--sans);font-size:var(--t-sm);font-weight:600;color:var(--accent);margin-top:6px}
+  .tipcard.static{cursor:default}
 
   /* chat */
-  .chathead{display:flex;align-items:center;gap:12px;margin-bottom:10px}
-  .chathead .av svg{width:52px;height:46px}
-  .chathead b{font-family:var(--serif);font-weight:500}
+  .chathead{display:flex;align-items:center;gap:12px;padding-bottom:var(--s3);margin-bottom:var(--s3);border-bottom:1px solid var(--line)}
+  .chathead .av svg{width:48px;height:42px}
+  .chathead .nm{font-family:var(--serif);font-weight:500;font-size:21px;line-height:1.2;display:block}
+  .chathead .textbtn{margin-left:auto;white-space:nowrap;flex:none}
   .msgs{display:flex;flex-direction:column;gap:12px;padding-bottom:8px}
-  .msg{max-width:86%;padding:11px 14px;border-radius:14px;font-size:16px;white-space:pre-wrap;word-wrap:break-word}
+  .msg{max-width:86%;padding:11px 14px;border-radius:16px;font-size:16px;white-space:pre-wrap;word-wrap:break-word}
   .msg.me{align-self:flex-end;background:var(--ink);color:#fff;border-bottom-right-radius:4px}
-  .lrow{display:flex;gap:8px;align-items:flex-end}
-  .lrow .av svg{width:34px;height:30px}
-  .msg.luna{background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px;font-family:var(--serif);font-size:16.5px;line-height:1.45}
-  .msg.safe{background:var(--ochre-soft);border-color:#E6D2AE}
+  .lrow{display:flex;gap:8px;align-items:flex-start}
+  .lrow .av svg{width:34px;height:30px;margin-top:4px}
+  .msg.luna{background:var(--card);border:1px solid var(--line);border-top-left-radius:4px;font-family:var(--serif);font-size:16.5px;line-height:1.45}
+  .msg.safe{background:var(--card);border-color:var(--line);border-left:3px solid var(--ochre)}
   .msg .src{display:block;font-family:var(--sans);font-size:11.5px;color:var(--muted);margin-top:4px}
   .sugs{display:flex;flex-wrap:wrap;gap:7px;margin:2px 0 4px 42px}
-  .sugs .chip{font-size:14px;padding:7px 12px;text-align:left}
-  .faq{margin:4px 0 10px}
-  .faq .chip{font-size:14px;padding:8px 12px;text-align:left}
-  .confirm{margin-left:42px;background:var(--sage-soft);border-radius:12px;padding:12px 14px;font-size:15px}
-  .confirm .row{margin-top:8px}.confirm .btn{padding:10px 12px;font-size:15px}
+  .sugs .chip,.faq .chip{font-size:14px;padding:8px 13px;text-align:left}
+  .faq{margin:4px 0 10px 42px}
+  .confirm{margin-left:42px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--sage);border-radius:12px;padding:12px 14px;font-size:15px}
+  .confirm .row{margin-top:10px}
   .typing{display:inline-flex;gap:4px}.typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:tp 1s infinite}
   .typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
   @keyframes tp{0%,100%{opacity:.25}50%{opacity:1}}
-  .composer{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 62px);display:flex;justify-content:center;
+  .composer{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 63px);display:flex;justify-content:center;
     background:linear-gradient(rgba(240,239,242,0),var(--bg) 30%);padding:14px 12px 8px;z-index:5}
   .composer .inner{max-width:480px;width:100%;display:flex;gap:8px;align-items:flex-end}
   .composer textarea{min-height:48px;max-height:120px;border-radius:24px;padding:12px 18px;resize:none}
-  .composer .send{flex:none;width:48px;height:48px;border-radius:50%;border:0;background:var(--ink);color:#fff;font-size:20px;cursor:pointer}
+  .composer .send{flex:none;width:48px;height:48px;border-radius:50%;border:0;background:var(--accent);color:#fff;cursor:pointer;display:grid;place-items:center}
+  .composer .send svg{width:20px;height:20px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .composer .send:disabled{opacity:.35}
   .chatpad{height:150px}
-  .checkline{display:flex;gap:10px;align-items:flex-start;margin:14px 0}
+  .choice.bericht{align-items:flex-start;font-weight:450;line-height:1.45}
+  .choice .letter{font-family:var(--serif);font-weight:600;min-width:16px}
+  .choice:disabled{opacity:.5;cursor:default}
+  .checkline{display:flex;gap:12px;align-items:flex-start;margin:var(--s4) 0}
   .checkline input{width:22px;height:22px;margin-top:2px;accent-color:var(--ink);flex:none}
 
+  /* planning */
+  .weeklegend{display:flex;justify-content:space-between;align-items:baseline;margin:var(--s6) 0 var(--s2)}
+  .weeklegend h2{margin:0}
+  .pdag{display:grid;grid-template-columns:52px 1fr;gap:14px;padding:var(--s4) 0;border-top:1px solid var(--line)}
+  .week{border-bottom:1px solid var(--line)}
+  .pdag .dd{font-family:var(--serif);line-height:1.1}
+  .pdag .dd .wd{display:block;font-family:var(--sans);font-size:12.5px;color:var(--muted);font-weight:600;text-transform:lowercase}
+  .pdag .dd .nr{font-size:24px}
+  .pdag.vandaag .dd .nr{color:var(--accent)}
+  .pdag .meter{display:flex;align-items:center;gap:10px}
+  .pdag .meter .bar{flex:1}
+  .pdag .meter .val{font-size:var(--t-sm);min-width:24px;text-align:right;font-variant-numeric:tabular-nums}
+  .pdag .fasekop{font-size:13px;color:var(--muted);margin-top:3px}
+  .afspraak{display:grid;grid-template-columns:44px 1fr;gap:10px;margin-top:var(--s3)}
+  .afspraak .tm{font-size:13px;color:var(--muted);padding-top:2px;font-variant-numeric:tabular-nums}
+  .afspraak .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;align-items:center}
+  .voorstel{grid-column:1 / -1;margin:var(--s3) 0 0;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--ochre);border-radius:12px;padding:12px 14px;font-size:15px}
+  .voorstel .row{margin-top:10px}
+  .plan-item{padding:var(--s3) 0;border-top:1px solid var(--line)}
+  .plan-item:first-of-type{border-top:0;padding-top:var(--s2)}
+  .choice.dagkeuze{text-align:left;font-weight:500;padding:10px 12px}
+  .choice.dagkeuze .lbl{display:block}
+  .choice .fitdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:6px;vertical-align:1px}
+  .choice.fit-past .fitdot{background:var(--sage)} .choice.fit-zwaar .fitdot{background:var(--ochre)}
+  .choice.sel .fitdot{box-shadow:0 0 0 1.5px #fff}
+  .footlinks{display:flex;flex-wrap:wrap;justify-content:center;gap:0 var(--s2);margin-top:var(--s3)}
+
+  /* rustmoment: een stil, mooi moment */
+  .rust{display:flex;flex-direction:column;align-items:center;text-align:center;padding-top:var(--s5)}
+  .rust .adem{position:relative;width:220px;height:220px;display:grid;place-items:center;margin:var(--s2) 0}
+  .rust .adem::before{content:"";position:absolute;inset:18px;border-radius:50%;background:var(--sage-soft);animation:ademRing 10s ease-in-out infinite}
+  .rust .adem .mascot{position:relative;width:130px;height:114px}
+  @keyframes ademRing{0%,100%{transform:scale(.78);opacity:.55}40%{transform:scale(1);opacity:1}}
+  .rust .klok{font-family:var(--serif);font-size:64px;line-height:1;font-weight:400;letter-spacing:.5px;font-variant-numeric:tabular-nums;margin:var(--s2) 0 0}
+  .rust .bubble{font-size:var(--t-lg);text-align:center;max-width:330px;margin:0}
+  .rust .sub{font-size:var(--t-sm);color:var(--muted);margin:var(--s2) 0 0;max-width:320px}
+  .rust details.disclose{width:100%;text-align:left;margin-top:var(--s5)}
+  .rust .btn{margin-top:var(--s3)}
+  .bestandknop{position:relative;overflow:hidden}
+  .debrief-taak{font-family:var(--serif);font-size:var(--t-xl);line-height:1.25;margin:2px 0 0}
+  .eerste-stap{margin-top:var(--s4);padding:12px 14px;background:var(--sage-soft);border-radius:12px;color:var(--ink)}
+  .eerste-stap .eyebrow{color:#3D5A4D}
+  .gevoel{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s5)}
+  .gevoel .muted{font-size:var(--t-sm);flex-basis:100%;text-align:center}
+
   /* jouw Luna aanpassen */
-  .swatches{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
-  .swatch{width:42px;height:42px;border-radius:50%;border:2px solid transparent;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(35,27,46,.12)}
+  .swatches{display:flex;gap:12px;flex-wrap:wrap;margin-top:var(--s2)}
+  .swatch{width:44px;height:44px;border-radius:50%;border:2px solid transparent;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(35,27,46,.12)}
   .swatch.sel{border-color:var(--ink);box-shadow:inset 0 0 0 3px var(--bg)}
   .preview-luna{display:flex;justify-content:center;padding:10px 0 4px}
   .preview-luna .mascot{width:150px;height:131px}
-  details > summary{list-style-position:outside}
+
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  }
 </style>
 </head>
 <body>
@@ -233,11 +386,11 @@ const SLEEP = [
   {v:1, e:"😫", l:"heel slecht"}, {v:2, e:"🥱", l:"matig"}, {v:3, e:"😐", l:"oké"},
   {v:4, e:"🙂", l:"goed"}, {v:5, e:"😴", l:"heel goed"} ];
 const SYMPTOMS = [
-  ["hoofdpijn","🤕 Hoofdpijn"],["buikpijn","🌀 Buikpijn / krampen"],["moe","🪫 Moe"],
-  ["rugpijn","🦴 Rugpijn"],["misselijk","🤢 Misselijk"],["opgeblazen","🎈 Opgeblazen"],
-  ["gevoelige_borsten","💗 Gevoelige borsten"],["concentratie","🌫️ Moeite met focussen"],
-  ["prikkelbaar","⚡ Prikkelbaar"],["somber","🌧️ Somber"],["onrustig","🫨 Onrustig / angstig"],
-  ["huid","✨ Huid / puistjes"],["trek","🍫 Veel trek"] ];
+  ["hoofdpijn","Hoofdpijn"],["buikpijn","Buikpijn / krampen"],["moe","Moe"],
+  ["rugpijn","Rugpijn"],["misselijk","Misselijk"],["opgeblazen","Opgeblazen"],
+  ["gevoelige_borsten","Gevoelige borsten"],["concentratie","Moeite met focussen"],
+  ["prikkelbaar","Prikkelbaar"],["somber","Somber"],["onrustig","Onrustig / angstig"],
+  ["huid","Huid / puistjes"],["trek","Veel trek"] ];
 const WORK = [
   ["niet_gewerkt","💤","Niet achter de laptop gewerkt"],
   ["ging_goed","💻","Ging goed"],
@@ -456,6 +609,28 @@ function mascotSVG(energy = 60, m = mijnLuna()){
     </g>${acc}</g>
   </svg>`;
 }
+/* kleine lijn-iconen (zelfde stijl als de tabbalk) */
+const ICON = {
+  sluit:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  terug:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+  verder:'<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+  stuur:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+  bel:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
+  laptop:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="5.5" width="15" height="10" rx="1.5"/><path d="M2.5 18.5h19"/></svg>',
+  profiel:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16"/></svg>',
+  download:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 19.5h14"/></svg>',
+};
+/* stemming / slaap als lijn-gezichtje (1 = heel slecht … 5 = heel goed) */
+function gezicht(v){
+  const m = { 1:"M8.5 16.2 Q12 13.2 15.5 16.2", 2:"M8.8 15.6 Q12 14.4 15.2 15.6", 3:"M9 15h6", 4:"M8.8 14.6 Q12 16.8 15.2 14.6", 5:"M8.3 14 Q12 18.4 15.7 14" }[v] || "M9 15h6";
+  return `<svg class="face" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r=".6" fill="currentColor"/><circle cx="15" cy="10" r=".6" fill="currentColor"/><path d="${m}"/></svg>`;
+}
+/* bovenbalk met een stille terug- of stopknop links en (optioneel) iets rechts */
+const topbar = (id, label, rechts = "", icoon = "terug") => `<div class="topbar"><button class="textbtn" id="${id}">${ICON[icoon]}${label}</button>${rechts ? `<span class="meta">${rechts}</span>` : ""}</div>`;
+/* een 'moment': Luna groot in het midden, één zin */
+const moment = (text, energy = 65, sub = "") => `<div class="moment">${mascotSVG(energy)}<p class="bubble">${text}</p>${sub ? `<p class="sub">${sub}</p>` : ""}</div>`;
+/* schuifbalk: gevuld deel tot de duim */
+const rangeVul = el => el && el.style.setProperty("--p", ((+el.value - +el.min) / (+el.max - +el.min) * 100) + "%");
 const mascot = (text, energy=65, solo=false) => `<div class="mascot-wrap ${solo || !text ? "solo" : ""}"><div class="mascot-slot">${mascotSVG(energy)}</div>${text?`<p class="bubble">${text}</p>`:""}</div>`;
 
 /* de cyclus als ring: één punt per dag, jij staat waar je nu bent */
@@ -474,9 +649,9 @@ function cyclusRing(){
   }
   let nu = "";
   if (cd){ const [x, y] = pt(cd); nu = `<circle cx="${x}" cy="${y}" r="13" fill="none" stroke="var(--ink)" stroke-width="1.4"/><circle cx="${x}" cy="${y}" r="6" fill="var(--ink)"/>`; }
-  const [mx, my] = pt(1);
+  const [mx, my] = pt(1), dichtbij = cd && (cd <= 2 || cd >= L);
   return `<svg class="ring" viewBox="0 0 300 300" aria-hidden="true">${dots}${nu}
-    <text x="${mx}" y="${my - 14}" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="DM Sans, sans-serif">dag 1</text></svg>`;
+    ${dichtbij ? "" : `<text x="${mx}" y="${my - 14}" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="DM Sans, sans-serif">dag 1</text>`}</svg>`;
 }
 
 /* =====================================================================
@@ -523,7 +698,7 @@ function phaseInfo(date = today()){
   return { cd, L, key, naam, next, dagenTot: daysBetween(date, next) };
 }
 const symLabel = v => (SYMPTOMS.find(x=>x[0]===v)||[v,v])[1];
-const symWord = v => symLabel(v).replace(/^\S+\s/,"").toLowerCase();
+const symWord = v => symLabel(v).toLowerCase();
 /* klachten uit eerdere cycli rond dezelfde cyclusdag (±2), niet de laatste 10 dagen */
 function patroonRondVandaag(){
   const p = phaseInfo(); if (!p) return [];
@@ -710,7 +885,7 @@ function ingebouwdAntwoord(vraag){
   if (/^ *(hoi|hey|hallo|hi|goedemorgen|goedemiddag|goedenavond|yo) *$/.test(t))
     return { antwoord:`Hoi! Fijn dat je er bent. Hoe voel je je vandaag?${fase}`, vervolg:["Ik ben moe","In welke fase zit ik nu?","Wat helpt tegen krampen?"] };
   if (/dank|thanks|top|lief/.test(t))
-    return { antwoord:"Graag gedaan! 💛 Ik ben er als je nog iets wilt vragen.", vervolg:[] };
+    return { antwoord:"Graag gedaan! Ik ben er als je nog iets wilt vragen.", vervolg:[] };
   return { antwoord:`Daar heb ik in deze versie nog geen goed antwoord op, sorry. Ik kan je wel helpen met vragen over je cyclus, energie, klachten zoals krampen of hoofdpijn, en werk plannen.${fase}`, vervolg: VAAK_GESTELD.slice(0,3) };
 }
 
@@ -920,14 +1095,16 @@ async function loadData(){
 }
 function setTabs(show){
   $tabs.classList.toggle("hidden", !show);
+  $app.classList.toggle("zonder-tabs", !show);
+  window.scrollTo(0, 0);
   const tl = $tabs.querySelector('[data-tab="chat"] .tl'); if (tl) tl.textContent = mijnLuna().naam;
   $tabs.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.tab === S.tab));
 }
 $tabs.addEventListener("click", e => { const b = e.target.closest("button"); if (b){ S.tab=b.dataset.tab; route(); } });
-const demoBanner = () => DEMO ? `<div class="demo-banner">Demo-modus: gegevens blijven alleen op dit toestel. Vul je Supabase-gegevens in om echt te verzamelen.</div>` : "";
+const demoBanner = () => DEMO ? `<div class="demo-banner" role="note">Demo: je gegevens blijven alleen op dit toestel.</div>` : "";
 
 async function start(){
-  try { await db.init(); } catch(e){ $app.innerHTML = `<div class="card"><p class="error">Kan geen verbinding maken met de database. Controleer je internet en probeer opnieuw.</p></div>`; return; }
+  try { await db.init(); } catch(e){ $app.innerHTML = `${moment("Ik kan nu even geen verbinding maken.", 40, "Controleer je internet en probeer het zo opnieuw.")}<button class="btn secondary" onclick="location.reload()">Opnieuw proberen</button>`; return; }
   S.user = await db.user();
   // geopend via een herinnering? (?n=<id>&start=checkin|snel)
   const q = new URLSearchParams(location.search), nId = q.get("n"), startMet = q.get("start"), rustId = q.get("rust");
@@ -953,8 +1130,9 @@ async function route(){
 }
 function viewError(e){
   setTabs(false);
-  $app.innerHTML = `${demoBanner()}<div class="card"><p class="error">Er ging iets mis: ${esc(e.message||e)}</p>
-  <button class="btn secondary" id="retry">Opnieuw proberen</button></div>`;
+  $app.innerHTML = `${demoBanner()}${moment("Er ging iets mis.", 40, "Je gegevens zijn niet kwijt. Probeer het zo nog een keer.")}
+  <p class="note">${esc(e.message||e)}</p>
+  <button class="btn mt5" id="retry">Opnieuw proberen</button>`;
   document.getElementById("retry").onclick = route;
 }
 
@@ -962,23 +1140,23 @@ function viewError(e){
 function viewAuth(mode="login"){
   setTabs(false);
   $app.innerHTML = `${demoBanner()}
-    ${mascot(`Hoi! Ik ben ${lunaNaam()}. Ik help je bijhouden hoe je je voelt.`, 75)}
-    <div class="card">
-      <h1>${mode==="login"?"Inloggen":"Account maken"}</h1>
-      <label class="field" for="em">E-mail</label><input id="em" type="email" autocomplete="email" inputmode="email">
-      <label class="field" for="pw">Wachtwoord</label><input id="pw" type="password" autocomplete="${mode==="login"?"current-password":"new-password"}" minlength="6">
-      <p class="error hidden" id="err"></p>
-      <div style="height:14px"></div>
-      <button class="btn" id="go">${mode==="login"?"Inloggen":"Account maken"}</button>
-      <p class="small muted" style="text-align:center;margin-top:12px">
-        ${mode==="login"?"Nog geen account?":"Al een account?"}
-        <button class="link" id="sw">${mode==="login"?"Account maken":"Inloggen"}</button></p>
-    </div>`;
+    ${mascot(`Hoi, ik ben ${lunaNaam()}. Ik help je merken wanneer je moe wordt, en wat dan helpt.`, 75)}
+    <h1>${mode==="login"?"Inloggen":"Account maken"}</h1>
+    <form class="card" id="authform" novalidate>
+      <label class="field mt0" for="em">E-mail</label><input id="em" type="email" autocomplete="email" inputmode="email" autocapitalize="off">
+      <label class="field" for="pw">Wachtwoord</label><input id="pw" type="password" autocomplete="${mode==="login"?"current-password":"new-password"}" minlength="6" aria-describedby="pwh">
+      ${mode==="login" ? "" : `<p class="hint" id="pwh">Minstens 6 tekens.</p>`}
+      <p class="error hidden" id="err" role="alert"></p>
+      <button class="btn mt5" id="go" type="submit">${mode==="login"?"Inloggen":"Account maken"}</button>
+    </form>
+    <p class="small muted center mt3">${mode==="login"?"Nog geen account?":"Al een account?"}
+      <button class="link" id="sw">${mode==="login"?"Account maken":"Inloggen"}</button></p>`;
+  document.getElementById("authform").onsubmit = e => e.preventDefault();
   document.getElementById("sw").onclick = () => viewAuth(mode==="login"?"signup":"login");
   document.getElementById("go").onclick = async () => {
     const em = document.getElementById("em").value.trim(), pw = document.getElementById("pw").value;
     const err = document.getElementById("err"); err.classList.add("hidden");
-    if (!em || pw.length < 6){ err.textContent="Vul je e-mail in en een wachtwoord van minstens 6 tekens."; err.classList.remove("hidden"); return; }
+    if (!em || pw.length < 6){ err.textContent="Vul je e-mail in, en een wachtwoord van minstens 6 tekens."; err.classList.remove("hidden"); return; }
     try{ S.user = mode==="login" ? await db.signIn(em,pw) : await db.signUp(em,pw); await route(); }
     catch(e){
       const m = /Invalid login/i.test(e.message) ? "E-mail of wachtwoord klopt niet." : e.message;
@@ -992,23 +1170,23 @@ function viewConsent(){
   setTabs(false);
   $app.innerHTML = `${demoBanner()}
     ${mascot("Voordat we beginnen: dit gebeurt er met je gegevens.", 60)}
+    <h1>Toestemming</h1>
+    <p class="lead">Deze app hoort bij een afstudeerproject over vermoeidheid tijdens de menstruatiecyclus en computerwerk.</p>
     <div class="card">
-      <h1>Toestemming</h1>
-      <p>Deze app hoort bij een afstudeerproject over vermoeidheid tijdens de menstruatiecyclus en computerwerk.</p>
-      <ul class="consent-list">
-        <li><b>Wat:</b> elke dag een korte check-in: energie, stemming, slaap, menstruatie, klachten, werk en (als je wilt) een notitie.</li>
-        <li><b>Later, als je een Apple Watch leent:</b> ook hartslag, temperatuur tijdens je slaap en slaapgegevens. Daar vraag ik je dan eerst apart om.</li>
-        <li><b>Chat met Luna:</b> als je Luna iets vraagt, gaan je vraag en een korte samenvatting (cyclusdag, energie en klachten van de laatste dagen; geen naam, geen notities) naar een AI-dienst (Anthropic) om een antwoord te maken. Die bewaart het niet om zichzelf te trainen. Je chat wordt opgeslagen zodat je hem terugziet.</li>
-        <li><b>Waarvoor:</b> alleen om patronen te onderzoeken en het ontwerp van de app te verbeteren. In mijn verslag staat nooit je naam.</li>
-        <li><b>Wie ziet het:</b> jij, en de onderzoeker (Chloë) voor dit project. Nooit je werkgever, school of anderen.</li>
-        <li><b>Opslag:</b> beveiligd op servers in de EU. Na afloop van het project wordt alles verwijderd.</li>
-        <li><b>Altijd jouw keuze:</b> meedoen is vrijwillig. Je kunt je data inzien, downloaden en verwijderen, en op elk moment stoppen.</li>
-        <li><b>Geen diagnose:</b> de app geeft geen medisch advies.</li>
-      </ul>
-      <div class="checkline"><input type="checkbox" id="ok"><label for="ok">Ik heb dit gelezen en geef toestemming om mijn gegevens voor dit project te gebruiken.</label></div>
-      <button class="btn" id="go" disabled>Akkoord en verder</button>
-      <button class="btn secondary" id="out" style="margin-top:10px">Liever niet, uitloggen</button>
-    </div>`;
+      <dl class="consent">
+        <dt>Wat</dt><dd>Elke dag een korte check-in: energie, stemming, slaap, menstruatie, klachten, werk en (als je wilt) een notitie.</dd>
+        <dt>Later, als je een Apple Watch leent</dt><dd>Ook hartslag, temperatuur tijdens je slaap en slaapgegevens. Daar vraag ik je dan eerst apart om.</dd>
+        <dt>Chat met Luna</dt><dd>Als je Luna iets vraagt, gaan je vraag en een korte samenvatting (cyclusdag, energie en klachten van de laatste dagen; geen naam, geen notities) naar een AI-dienst (Anthropic) om een antwoord te maken. Die bewaart het niet om zichzelf te trainen. Je chat wordt opgeslagen zodat je hem terugziet.</dd>
+        <dt>Waarvoor</dt><dd>Alleen om patronen te onderzoeken en het ontwerp van de app te verbeteren. In mijn verslag staat nooit je naam.</dd>
+        <dt>Wie ziet het</dt><dd>Jij, en de onderzoeker (Chloë) voor dit project. Nooit je werkgever, school of anderen.</dd>
+        <dt>Opslag</dt><dd>Beveiligd op servers in de EU. Na afloop van het project wordt alles verwijderd.</dd>
+        <dt>Altijd jouw keuze</dt><dd>Meedoen is vrijwillig. Je kunt je data inzien, downloaden en verwijderen, en op elk moment stoppen.</dd>
+        <dt>Geen diagnose</dt><dd>De app geeft geen medisch advies.</dd>
+      </dl>
+    </div>
+    <div class="checkline"><input type="checkbox" id="ok"><label for="ok">Ik heb dit gelezen en geef toestemming om mijn gegevens voor dit project te gebruiken.</label></div>
+    <button class="btn" id="go" disabled>Akkoord en verder</button>
+    <button class="textbtn block mt2" id="out">Liever niet, uitloggen</button>`;
   const ok = document.getElementById("ok"), go = document.getElementById("go");
   ok.onchange = () => go.disabled = !ok.checked;
   go.onclick = async () => { try{ await db.giveConsent(S.user.id); await route(); }catch(e){ viewError(e); } };
@@ -1019,16 +1197,17 @@ function viewConsent(){
 function viewOnboarding(){
   setTabs(false);
   $app.innerHTML = `${demoBanner()}
-    ${mascot("Nog even kennismaken. Dan kan ik je cyclusdag bijhouden.", 70)}
+    <p class="eyebrow">Stap 1 van 2</p>
+    <h1>Even kennismaken</h1>
+    ${mascot("Dan kan ik je cyclusdag bijhouden. Alles mag je later nog aanpassen.", 70)}
     <div class="card">
-      <label class="field" for="nm">Hoe mag ik je noemen?</label><input id="nm" type="text" autocomplete="given-name">
-      <label class="field" for="lp">Eerste dag van je laatste menstruatie</label><input id="lp" type="date" max="${today()}">
-      <p class="small muted">Weet je het niet precies? Een schatting is prima. Weet je het helemaal niet, laat het dan leeg.</p>
-      <label class="field" for="cl">Hoe lang is je cyclus meestal? (dagen)</label><input id="cl" type="number" min="15" max="60" value="28" inputmode="numeric">
-      <p class="error hidden" id="err"></p>
-      <div style="height:14px"></div>
-      <button class="btn" id="go">Opslaan</button>
-    </div>`;
+      <label class="field mt0" for="nm">Hoe mag ik je noemen?</label><input id="nm" type="text" autocomplete="given-name">
+      <label class="field" for="lp">Eerste dag van je laatste menstruatie</label><input id="lp" type="date" max="${today()}" aria-describedby="lph">
+      <p class="hint" id="lph">Een schatting is prima. Weet je het helemaal niet, laat het dan leeg.</p>
+      <label class="field" for="cl">Hoe lang is je cyclus meestal? <span class="muted">(dagen)</span></label><input id="cl" type="number" min="15" max="60" value="28" inputmode="numeric">
+      <p class="error hidden" id="err" role="alert"></p>
+    </div>
+    <button class="btn mt4" id="go">Verder</button>`;
   document.getElementById("go").onclick = async () => {
     const cl = parseInt(document.getElementById("cl").value,10);
     const p = { display_name:document.getElementById("nm").value.trim() || null,
@@ -1063,32 +1242,35 @@ function viewHome(){
     <h1>${greeting()}${naam ? `, ${naam}` : ""}.</h1>
     <div class="ring-wrap">${cyclusRing()}<div class="ring-luna">${mascotSVG(energy)}</div></div>
     <div class="ring-cap">${f ? `<div class="fase">${esc(f.naam.charAt(0).toUpperCase() + f.naam.slice(1))}</div>
-        <div class="dag">Dag ${f.cd} van ongeveer ${f.L}${p && p.dagenTot > 0 && p.key !== "laat" ? `, menstruatie over ±${p.dagenTot} ${p.dagenTot === 1 ? "dag" : "dagen"}` : ""}</div>`
-      : `<div class="dag">Vul je laatste menstruatie in bij Mijn data, dan zie je hier je cyclus.</div>`}</div>
-    <p class="bubble" style="margin:0 0 14px">${esc(zin)}</p>
+        <div class="dag">Dag ${f.cd} van ±${f.L}${p && p.dagenTot > 0 && p.key !== "laat" ? ` · menstruatie over ±${p.dagenTot} ${p.dagenTot === 1 ? "dag" : "dagen"}` : ""}</div>`
+      : `<div class="dag">Nog geen cyclusdag bekend.</div><button class="textbtn" id="naarprofiel">Vul je laatste menstruatie in</button>`}</div>
+    <p class="home-zin">${esc(zin)}</p>
     <div class="actions">
-      ${done ? `<button class="btn secondary" id="edit">Check-in aanpassen</button>`
-             : laag ? `<button class="btn accent" id="snel">Snelle check-in</button><button class="btn secondary" id="go">Hele check-in</button>`
-                    : `<button class="btn accent" id="go">Check-in van vandaag</button>`}
-      ${missedY ? `<button class="link" id="goY" style="text-align:left">Gisteren vergeten? Vul hem alsnog in</button>` : ""}
-      ${RUST.get() ? `<button class="btn" id="rust" style="background:var(--sage)">Je rustmoment loopt nog</button>`
-        : `<button class="btn ${done ? "accent" : "secondary"}" id="rust">Ik ga even rusten</button>
+      ${done ? ""
+             : laag ? `<button class="btn" id="snel">Snelle check-in</button>`
+                    : `<button class="btn" id="go">Check-in van vandaag</button>`}
+      ${RUST.get() ? `<button class="btn lopend" id="rust"><span class="dot" aria-hidden="true"></span>Je rustmoment loopt nog</button>`
+        : `<button class="btn ${done ? "" : "secondary"}" id="rust">Ik ga even rusten</button>
            <p class="hint">${laag ? "Op dagen zoals vandaag helpt een korte pauze vaak meer dan doorzetten." : `Eén tik: ${lunaNaam()} houdt je taak vast en maakt een beginnetje.`}</p>`}
+      ${done ? `<button class="textbtn" id="edit">Check-in aanpassen</button>` : ""}
+      ${!done && laag ? `<button class="textbtn" id="go">Liever de hele check-in</button>` : ""}
+      ${missedY ? `<button class="textbtn" id="goY">Gisteren vergeten? Vul hem alsnog in</button>` : ""}
     </div>
-    <button class="card tipcard" id="tip"><span class="av">${mascotSVG(70)}</span>
+    <button class="card tipcard mt5" id="tip"><span class="av">${mascotSVG(70)}</span>
       <span class="t"><span class="lab">Tip van ${lunaNaam()}</span>${esc(tipVanDeDag())}<span class="go">Praat met ${lunaNaam()}</span></span></button>
+    ${done ? summaryCard(done) : ""}
     <div class="list">
-      ${laag ? "" : `<div class="item"><span class="k">Check-ins op rij</span><span class="v">${streak}</span></div>`}
+      ${laag || streak < 2 ? "" : `<div class="item"><span class="k">Check-ins op rij</span><span class="v">${streak}</span></div>`}
       <div class="item"><span class="k">Totaal ingevuld</span><span class="v">${S.list.length}</span></div>
     </div>
-    ${!S.profile?.reminder_on && !LS.get("herinnering_weg", false) ? `<div class="card"><b>Seintje als je het vergeet?</b>
-      <p class="small muted" style="margin-top:4px">Eén keer per dag, alleen als je nog niet hebt ingevuld. Na een week niet invullen stop ik vanzelf.</p>
-      <div class="row" style="margin-top:12px"><button class="btn" id="herin">Instellen</button><button class="btn secondary" id="herinweg">Nee, dank je</button></div></div>` : ""}
-    ${done ? summaryCard(done) : ""}`;
+    ${!S.profile?.reminder_on && !LS.get("herinnering_weg", false) ? `<div class="card mt5"><b>Seintje als je het vergeet?</b>
+      <p class="small muted mt0">Eén keer per dag, alleen als je nog niet hebt ingevuld. Na een week niet invullen stop ik vanzelf.</p>
+      <div class="row mt3"><button class="btn secondary sm" id="herin">Instellen</button><button class="textbtn" id="herinweg">Nee, dank je</button></div></div>` : ""}`;
   document.getElementById("go")?.addEventListener("click", () => viewCheckin(t));
   document.getElementById("edit")?.addEventListener("click", () => viewCheckin(t, done));
   document.getElementById("goY")?.addEventListener("click", () => viewCheckin(y));
   document.getElementById("tip").onclick = () => { S.tab = "chat"; route(); };
+  document.getElementById("naarprofiel")?.addEventListener("click", () => { S.tab = "mydata"; route(); });
   document.getElementById("snel")?.addEventListener("click", () => viewCheckin(t, null, { snel:true }));
   document.getElementById("rust").onclick = () => viewRust();
   document.getElementById("herin")?.addEventListener("click", () => viewReminders("home"));
@@ -1102,21 +1284,24 @@ function viewMijnLuna(terug = "mydata", eerste = false){
   let e = 70;
   const render = () => {
     $app.innerHTML = `${demoBanner()}
-      ${eerste ? "" : `<button class="link" id="back">Terug</button>`}
+      ${eerste ? `<p class="eyebrow">Stap 2 van 2</p>` : topbar("back", "Terug")}
       <h1>${eerste ? "Maak haar van jou" : "Jouw " + esc(m.naam)}</h1>
-      <p class="muted" style="margin-top:0">Ze verandert mee met je energie. Kies hoe ze eruitziet.</p>
-      <div class="preview-luna">${mascotSVG(e, m)}</div>
-      <input type="range" id="pe" min="0" max="100" value="${e}" aria-label="Bekijk bij weinig of veel energie">
-      <div class="range-labels"><span>weinig energie</span><span>veel energie</span></div>
+      <p class="lead">Ze verandert mee met je energie. Kies hoe ze eruitziet.</p>
+      <div class="card">
+        <div class="preview-luna">${mascotSVG(e, m)}</div>
+        <input type="range" id="pe" min="0" max="100" value="${e}" aria-label="Bekijk bij weinig of veel energie">
+        <div class="range-labels"><span>weinig energie</span><span>veel energie</span></div>
+      </div>
       <label class="field" for="nm">Naam</label><input id="nm" type="text" maxlength="20" value="${esc(m.naam)}">
-      <label class="field">Kleur</label>
-      <div class="swatches">${Object.entries(LUNA_KLEUREN).map(([k,v]) => `<button class="swatch ${m.kleur===k?"sel":""}" data-k="${k}" aria-label="${v.l}" title="${v.l}" style="background:rgb(${v.c.join(",")})"></button>`).join("")}</div>
-      <label class="field">Accessoire</label>
-      <div class="chips">${Object.entries(LUNA_ACCESSOIRES).map(([k,l]) => `<button class="chip ${m.accessoire===k?"sel":""}" data-a="${k}">${l}</button>`).join("")}</div>
-      <p class="error hidden" id="err"></p>
-      <div style="height:20px"></div><button class="btn accent" id="ok">${eerste ? "Klaar" : "Opslaan"}</button>`;
+      <label class="field" id="kl">Kleur</label>
+      <div class="swatches" role="group" aria-labelledby="kl">${Object.entries(LUNA_KLEUREN).map(([k,v]) => `<button class="swatch ${m.kleur===k?"sel":""}" data-k="${k}" aria-label="${v.l}" aria-pressed="${m.kleur===k}" title="${v.l}" style="background:rgb(${v.c.join(",")})"></button>`).join("")}</div>
+      <label class="field" id="ac">Accessoire</label>
+      <div class="chips" role="group" aria-labelledby="ac">${Object.entries(LUNA_ACCESSOIRES).map(([k,l]) => `<button class="chip ${m.accessoire===k?"sel":""}" data-a="${k}" aria-pressed="${m.accessoire===k}">${l}</button>`).join("")}</div>
+      <p class="error hidden" id="err" role="alert"></p>
+      <button class="btn mt5" id="ok">${eerste ? "Klaar" : "Opslaan"}</button>`;
+    rangeVul(document.getElementById("pe"));
     document.getElementById("back")?.addEventListener("click", () => { S.tab = terug; route(); });
-    document.getElementById("pe").oninput = ev => { e = +ev.target.value; $app.querySelector(".preview-luna").innerHTML = mascotSVG(e, m); };
+    document.getElementById("pe").oninput = ev => { e = +ev.target.value; rangeVul(ev.target); $app.querySelector(".preview-luna").innerHTML = mascotSVG(e, m); };
     document.getElementById("nm").oninput = ev => { m.naam = ev.target.value.trim() || MASCOT_NAME; };
     $app.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { m.kleur = b.dataset.k; render(); });
     $app.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { m.accessoire = b.dataset.a; render(); });
@@ -1132,14 +1317,14 @@ function summaryCard(c){
   const mood = MOODS.find(m=>m.v===c.mood), sleep = SLEEP.find(m=>m.v===c.sleep_quality);
   const work = WORK.find(w=>w[0]===c.work_today);
   const sym = (c.symptoms||[]).map(s => (SYMPTOMS.find(x=>x[0]===s)||[s,s])[1]);
-  return `<div class="card"><h2 style="margin-top:0">Vandaag</h2>
-    <div class="stat"><span>Energie</span><b>${c.energy == null ? "–" : c.energy + "/100"}</b></div>
-    <div class="stat"><span>Stemming</span><b>${mood ? mood.e+" "+mood.l : "–"}</b></div>
-    <div class="stat"><span>Slaap</span><b>${sleep ? sleep.e+" "+sleep.l : "–"}</b></div>
-    <div class="stat"><span>Menstruatie</span><b>${c.period ? `<span class="pill period">ja${c.flow?", "+c.flow:""}</span>` : c.period === false ? "nee" : "–"}</b></div>
-    <div class="stat"><span>Werk</span><b class="small">${work ? work[1]+" "+work[2] : "–"}</b></div>
-    ${sym.length ? `<p class="small" style="margin-top:10px">${sym.map(esc).join(" · ")}</p>` : ""}
-    ${Object.values(c.notes||{}).filter(Boolean).map(n => `<p class="small muted" style="margin-top:8px">✏️ ${esc(n)}</p>`).join("")}
+  return `<div class="card"><span class="card-title">Jouw check-in van vandaag</span>
+    <div class="stat"><span>Energie</span><b>${c.energy == null ? "–" : c.energy + "<span class=\"small muted\">/100</span>"}</b></div>
+    <div class="stat"><span>Stemming</span><b class="tekst">${mood ? gezicht(mood.v)+" "+mood.l : "–"}</b></div>
+    <div class="stat"><span>Slaap</span><b class="tekst">${sleep ? gezicht(sleep.v)+" "+sleep.l : "–"}</b></div>
+    <div class="stat"><span>Menstruatie</span><b class="tekst">${c.period ? `<span class="pill period">ja${c.flow?", "+c.flow:""}</span>` : c.period === false ? "nee" : "–"}</b></div>
+    <div class="stat"><span>Werk</span><b class="tekst">${work ? work[2] : "–"}</b></div>
+    ${sym.length ? `<div class="stat"><span>Klachten</span><b class="tekst">${sym.map(esc).join(", ")}</b></div>` : ""}
+    ${Object.values(c.notes||{}).filter(Boolean).map(n => `<p class="note">${esc(n)}</p>`).join("")}
   </div>`;
 }
 
@@ -1181,50 +1366,52 @@ function viewCheckin(date, existing=null, opts={}){
 
   function render(){
     const s = steps[i];
-    const dots = `<div class="progress">${steps.map((_,k)=>`<i class="${k<=i?"on":""}"></i>`).join("")}</div>`;
+    const dots = `<div class="progress" role="progressbar" aria-valuemin="1" aria-valuemax="${steps.length}" aria-valuenow="${i+1}" aria-label="Vraag ${i+1} van ${steps.length}"><i style="width:${Math.round((i+1)/steps.length*100)}%"></i></div>`;
     let q = "", body = "", energyForMascot = r.energy ?? 60;
     switch(s){
       case "compare":
         q = `${isToday?"Gisteren":"Eergisteren"} gaf je je energie een <b>${prev.energy}</b>. Voel je je ${dayWord} ongeveer hetzelfde?`;
         energyForMascot = prev.energy;
-        body = `<div class="choices" style="grid-template-columns:1fr 1fr">
-          ${[["klopt","👍","Ja, ongeveer"],["klopt_niet","↕️","Nee, anders"]].map(([v,e,l]) =>
-            `<button class="choice ${r.yesterday_check===v?"sel":""}" data-v="${v}"><span class="emo">${e}</span>${l}</button>`).join("")}</div>`;
+        body = `<div class="choices two">
+          ${[["klopt","Ja, ongeveer"],["klopt_niet","Nee, anders"]].map(([v,l]) =>
+            `<button class="choice ${r.yesterday_check===v?"sel":""}" data-v="${v}" aria-pressed="${r.yesterday_check===v}">${l}</button>`).join("")}</div>`;
         break;
       case "energy":
         q = `Hoeveel energie had je ${dayWord}?`;
-        body = `<input type="range" id="rng" min="0" max="100" step="1" value="${r.energy}" aria-label="Energie">
-          <div class="range-labels"><span>🪫 leeg</span><span id="rv">${r.energy}</span><span>vol energie ⚡</span></div>`;
+        body = `<div class="bigval" id="rv" aria-hidden="true">${r.energy}</div>
+          <input type="range" id="rng" min="0" max="100" step="1" value="${r.energy}" aria-label="Energie, van leeg (0) tot vol (100)">
+          <div class="range-labels"><span>leeg</span><span>vol</span></div>`;
         break;
       case "mood":
         q = `Hoe voelde je je ${dayWord}?`;
-        body = `<div class="choices five">${MOODS.map(m=>`<button class="choice ${r.mood===m.v?"sel":""}" data-v="${m.v}"><span class="emo">${m.e}</span><span class="lbl">${m.l}</span></button>`).join("")}</div>`;
+        body = `<div class="choices five">${MOODS.map(m=>`<button class="choice ${r.mood===m.v?"sel":""}" data-v="${m.v}" aria-pressed="${r.mood===m.v}">${gezicht(m.v)}<span class="lbl">${m.l}</span></button>`).join("")}</div>`;
         break;
       case "sleep":
         q = `Hoe heb je ${isToday?"afgelopen nacht":"de nacht ervoor"} geslapen?`;
-        body = `<div class="choices five">${SLEEP.map(m=>`<button class="choice ${r.sleep_quality===m.v?"sel":""}" data-v="${m.v}"><span class="emo">${m.e}</span><span class="lbl">${m.l}</span></button>`).join("")}</div>`;
+        body = `<div class="choices five">${SLEEP.map(m=>`<button class="choice ${r.sleep_quality===m.v?"sel":""}" data-v="${m.v}" aria-pressed="${r.sleep_quality===m.v}">${gezicht(m.v)}<span class="lbl">${m.l}</span></button>`).join("")}</div>`;
         break;
       case "period":
         q = `Was je ${dayWord} ongesteld?`;
-        body = `<div class="choices" style="grid-template-columns:1fr 1fr">
-            <button class="choice ${r.period===false?"sel":""}" data-p="0"><span class="emo">⚪</span>Nee</button>
-            <button class="choice ${r.period===true?"sel":""}" data-p="1"><span class="emo">🔴</span>Ja</button></div>
-          <div id="flowbox" class="${r.period?"":"hidden"}"><p class="small muted" style="margin-top:14px">Hoeveel?</p>
-            <div class="chips">${["licht","normaal","zwaar"].map(f=>`<button class="chip ${r.flow===f?"sel":""}" data-f="${f}">${f}</button>`).join("")}</div></div>`;
+        body = `<div class="choices two">
+            <button class="choice ${r.period===false?"sel":""}" data-p="0" aria-pressed="${r.period===false}">Nee</button>
+            <button class="choice ${r.period===true?"sel":""}" data-p="1" aria-pressed="${r.period===true}">Ja</button></div>
+          <div id="flowbox" class="${r.period?"":"hidden"}"><label class="field">Hoeveel?</label>
+            <div class="chips">${["licht","normaal","zwaar"].map(f=>`<button class="chip ${r.flow===f?"sel":""}" data-f="${f}" aria-pressed="${r.flow===f}">${f.charAt(0).toUpperCase()+f.slice(1)}</button>`).join("")}</div></div>`;
         break;
       case "symptoms":
         q = `Had je ${dayWord} klachten? Kies alles wat past.`;
-        body = `${fromChat.length ? `<p class="small muted" style="margin:0 0 8px">Wat je aan ${lunaNaam()} vertelde staat al aangevinkt.</p>` : ""}<div class="chips">${SYMPTOMS.map(([v,l])=>`<button class="chip ${r.symptoms.includes(v)?"sel":""}" data-s="${v}">${l}</button>`).join("")}
-          <button class="chip ${r.symptoms.length===0?"sel":""}" data-s="__none">🌿 Geen klachten</button></div>`;
+        body = `${fromChat.length ? `<p class="note mt0" style="margin-bottom:10px">Wat je aan ${lunaNaam()} vertelde staat al aangevinkt.</p>` : ""}<div class="chips">
+          <button class="chip ${r.symptoms.length===0?"sel":""}" data-s="__none" aria-pressed="${r.symptoms.length===0}">Geen klachten</button>
+          ${SYMPTOMS.map(([v,l])=>`<button class="chip ${r.symptoms.includes(v)?"sel":""}" data-s="${v}" aria-pressed="${r.symptoms.includes(v)}">${l}</button>`).join("")}</div>`;
         break;
       case "work":
         q = `Hoe ging werken achter je laptop ${dayWord}?`;
-        body = `<div class="choices">${WORK.map(([v,e,l])=>`<button class="choice ${r.work_today===v?"sel":""}" data-v="${v}" style="text-align:left;display:flex;gap:12px;align-items:center"><span class="emo" style="font-size:24px">${e}</span>${l}</button>`).join("")}</div>`;
+        body = `<div class="choices">${WORK.map(([v,e,l])=>`<button class="choice left ${r.work_today===v?"sel":""}" data-v="${v}" aria-pressed="${r.work_today===v}"><span class="radio" aria-hidden="true"></span>${l}</button>`).join("")}</div>`;
         break;
       case "journal":
         q = `Wil je nog iets kwijt over ${dayWord}?`;
-        body = `<textarea id="jr" placeholder="Bijvoorbeeld: wat je moe maakte, wat hielp, of gewoon hoe je dag was…">${esc(r.journal||"")}</textarea>
-          <p class="small muted">Mag ook leeg blijven.</p>`;
+        body = `<textarea id="jr" aria-label="Je notitie" placeholder="Bijvoorbeeld: wat je moe maakte, wat hielp, of gewoon hoe je dag was…">${esc(r.journal||"")}</textarea>
+          <p class="hint">Mag ook leeg blijven.</p>`;
         break;
     }
     const hasNote = s !== "journal" && !!(r.notes[s] || "").trim();
@@ -1233,34 +1420,37 @@ function viewCheckin(date, existing=null, opts={}){
     const canNext = answered || hasNote;
     const last = i === steps.length-1;
     const noteBox = s === "journal" ? "" : `
-        <button class="link small" id="noteb">✏️ ${hasNote ? "Jouw woorden" : "Liever typen?"}</button>
         <div id="notebox" class="${hasNote ? "" : "hidden"}">
-          <textarea id="note" style="min-height:80px" placeholder="Zeg het in je eigen woorden…">${esc(r.notes[s] || "")}</textarea>
+          <textarea id="note" class="mt3" style="min-height:80px" aria-label="In je eigen woorden" placeholder="Zeg het in je eigen woorden…">${esc(r.notes[s] || "")}</textarea>
         </div>`;
 
     $app.innerHTML = `${demoBanner()}
-      <div class="row" style="align-items:center"><button class="link" id="cancel" style="flex:none">✕ Stoppen</button>
-        <span class="small muted" style="text-align:right">${nlDate(date,{weekday:"long",day:"numeric",month:"long"})}</span></div>
+      ${topbar("cancel", "Stoppen", `${i+1} van ${steps.length}`, "sluit")}
       ${dots}
+      <p class="eyebrow">${esc(nlDate(date,{weekday:"long",day:"numeric",month:"long"}).replace(/^./, c => c.toUpperCase()))}</p>
       ${mascot(q, energyForMascot)}
       <div class="card">${body}
         ${noteBox}
-        <div><button class="link small" id="whyb">Waarom vraag ik dit?</button></div>
         <div class="why hidden" id="why">${WHY[s]}</div>
+      </div>
+      <div class="helpers">
+        ${s === "journal" ? "" : `<button class="textbtn" id="noteb" aria-expanded="${hasNote}">${hasNote ? "Jouw woorden" : "Liever typen?"}</button>`}
+        <button class="textbtn" id="whyb" aria-expanded="false">Waarom vraag ik dit?</button>
       </div>
       <div class="stepnav">
         ${i>0?`<button class="btn secondary" id="back">Terug</button>`:""}
-        <button class="btn ${last?"accent":""}" id="next" ${canNext?"":"disabled"}>${last?"Opslaan":"Volgende"}</button>
+        <button class="btn" id="next" ${canNext?"":"disabled"}>${last?"Opslaan":"Volgende"}</button>
       </div>
-      <p style="text-align:center;margin:10px 0 0"><button class="link small" id="skip" style="color:var(--muted)">${last?"Overslaan en opslaan":"Deze vraag overslaan"}</button></p>`;
+      <button class="textbtn block mt2" id="skip">${last?"Overslaan en opslaan":"Deze vraag overslaan"}</button>`;
 
     document.getElementById("cancel").onclick = () => route();
-    document.getElementById("whyb").onclick = () => document.getElementById("why").classList.toggle("hidden");
+    document.getElementById("whyb").onclick = ev => { const open = !document.getElementById("why").classList.toggle("hidden"); ev.currentTarget.setAttribute("aria-expanded", open); };
     document.getElementById("back")?.addEventListener("click", () => { saveField(); i--; render(); });
     document.getElementById("next").onclick = async () => { saveField(); unskip(s); if (last) return finish(); i++; render(); };
     document.getElementById("skip").onclick = () => { skipStep(s); if (last) return finish(); i++; render(); };
     document.getElementById("noteb")?.addEventListener("click", () => {
       const nb = document.getElementById("notebox"); nb.classList.toggle("hidden");
+      document.getElementById("noteb").setAttribute("aria-expanded", !nb.classList.contains("hidden"));
       if (!nb.classList.contains("hidden")) document.getElementById("note").focus();
     });
     document.getElementById("note")?.addEventListener("input", e => {
@@ -1271,7 +1461,8 @@ function viewCheckin(date, existing=null, opts={}){
     const slot = $app.querySelector(".mascot-slot");
     if (s==="energy"){
       const rng = document.getElementById("rng"), rv = document.getElementById("rv");
-      rng.oninput = () => { r.energy = +rng.value; rv.textContent = r.energy; slot.innerHTML = mascotSVG(r.energy); };
+      rangeVul(rng);
+      rng.oninput = () => { r.energy = +rng.value; rv.textContent = r.energy; rangeVul(rng); slot.innerHTML = mascotSVG(r.energy); };
     }
     $app.querySelectorAll(".choice[data-v]").forEach(b => b.onclick = () => {
       const v = b.dataset.v;
@@ -1324,17 +1515,17 @@ function viewCheckin(date, existing=null, opts={}){
       await db.saveCheckin(S.user.id, row);
       await loadData();
       setTabs(false);
-      const msg = row.energy == null ? "Dankjewel, staat erin! Tot morgen. 🌙"
+      const msg = row.energy == null ? "Dankjewel, staat erin. Tot morgen."
         : row.energy < 35
-        ? "Dankjewel. Klinkt als een zware dag. Moe zijn is oké, rust is ook iets doen. 💛"
-        : row.energy > 70 ? "Dankjewel! Fijn dat je zoveel energie had. ✨" : "Dankjewel, staat erin! Tot morgen. 🌙";
+        ? "Dankjewel. Klinkt als een zware dag. Moe zijn is oké, rust is ook iets doen."
+        : row.energy > 70 ? "Dankjewel! Fijn dat je zoveel energie had." : "Dankjewel, staat erin. Tot morgen.";
       let showTest = false;
       try { showTest = !opts.snel && !laagEnergieNu() && !(await db.hasRating(S.user.id, date)); } catch(e) { showTest = false; }
-      $app.innerHTML = `${demoBanner()}${mascot(msg, row.energy ?? 60)}
+      $app.innerHTML = `${demoBanner()}${moment(msg, row.energy ?? 60)}
         ${showTest ? `<div class="card"><b>Help ${lunaNaam()} praten</b>
-          <p class="small muted" style="margin-top:6px">Luna moet straks soms vertellen dat er een zware dag aankomt. Hoe wil jij dat horen? Je ziet 4 versies van hetzelfde bericht en kiest welke je het fijnst vindt. Kost ±30 seconden.</p>
-          <button class="btn accent" id="rate" style="margin-top:10px">Doe mee</button></div>` : ""}
-        <button class="btn ${showTest ? "secondary" : ""}" id="home">${showTest ? "Niet nu" : "Klaar"}</button>`;
+          <p class="small muted mt0">Soms moet ${lunaNaam()} vertellen dat er een zware dag aankomt. Hoe wil jij dat horen? Je kiest uit 4 versies van één bericht. Kost ±30 seconden.</p>
+          <div class="row mt3"><button class="btn sm" id="rate">Doe mee</button><button class="textbtn" id="home">Niet nu</button></div></div>`
+        : `<button class="btn" id="home">Klaar</button>`}`;
       document.getElementById("home").onclick = () => { S.tab="home"; route(); };
       document.getElementById("rate")?.addEventListener("click", () => viewMessageTest(date));
     }catch(e){ nb.disabled=false; nb.textContent="Opslaan"; toast("Opslaan mislukt: "+e.message); }
@@ -1387,37 +1578,36 @@ function viewMessageTest(date){
   function cards(sel, disabledTone){
     return order.map((tone, i) => {
       const off = disabledTone === tone;
-      return `<button class="choice ${sel===tone?"sel":""}" data-t="${tone}" ${off?"disabled":""}
-        style="text-align:left;display:flex;gap:12px;align-items:flex-start;font-weight:500;${off?"opacity:.45;cursor:default":""}">
-        <span style="font-weight:700;min-width:18px">${letters[i]}</span>
-        <span>${off?`<span class="small" style="display:block;font-weight:700">★ jouw favoriet</span>`:""}${esc(sc.v[tone])}</span></button>`;
+      return `<button class="choice left bericht ${sel===tone?"sel":""}" data-t="${tone}" ${off?"disabled":""} aria-pressed="${sel===tone}">
+        <span class="letter" aria-hidden="true">${letters[i]}</span>
+        <span>${off?`<span class="eyebrow">Jouw favoriet</span>`:""}${esc(sc.v[tone])}</span></button>`;
     }).join("");
   }
   function render(){
     let q, body, canNext, nextLabel = "Volgende";
     if (st.step === 1){
       q = "Welk bericht zou je het liefst van mij krijgen?";
-      body = `<p class="small muted" style="margin:0 0 10px">${esc(sc.ctx)}</p><div class="choices">${cards(st.fav)}</div>
-        <button class="chip ${st.fav==="niet_weten"?"sel":""}" id="nietweten" style="margin-top:10px">🙈 Dit wil ik liever helemaal niet van tevoren weten</button>`;
+      body = `<p class="note mt0" style="margin-bottom:12px">${esc(sc.ctx)}</p><div class="choices">${cards(st.fav)}
+        <button class="choice left ${st.fav==="niet_weten"?"sel":""}" id="nietweten" aria-pressed="${st.fav==="niet_weten"}"><span class="radio" aria-hidden="true"></span>Dit wil ik liever helemaal niet van tevoren weten</button></div>`;
       canNext = !!st.fav;
     } else if (st.step === 2){
-      q = "En welke zou je juist NIET willen krijgen?";
-      body = `<div class="choices">${cards(st.least, st.fav)}</div>
-        <button class="chip ${st.least==="geen"?"sel":""}" id="none" style="margin-top:10px">Ze zijn allemaal oké</button>`;
+      q = "En welke zou je juist <b>niet</b> willen krijgen?";
+      body = `<div class="choices">${cards(st.least, st.fav)}
+        <button class="choice left ${st.least==="geen"?"sel":""}" id="none" aria-pressed="${st.least==="geen"}"><span class="radio" aria-hidden="true"></span>Ze zijn allemaal oké</button></div>`;
       canNext = !!st.least;
     } else {
       q = "Wil je vertellen waarom?";
-      body = `<textarea id="why" placeholder="Bijvoorbeeld: te zweverig, te bot, voelt nep, juist fijn dat het eerlijk is…">${esc(st.reason)}</textarea>
-        <p class="small muted">Mag ook leeg blijven.</p>`;
+      body = `<textarea id="why" aria-label="Waarom" placeholder="Bijvoorbeeld: te zweverig, te bot, voelt nep, juist fijn dat het eerlijk is…">${esc(st.reason)}</textarea>
+        <p class="hint">Mag ook leeg blijven.</p>`;
       canNext = true; nextLabel = "Opslaan";
     }
     $app.innerHTML = `${demoBanner()}
-      <div class="row" style="align-items:center"><button class="link" id="cancel" style="flex:none">✕ Stoppen</button>
-        <span class="small muted" style="text-align:right">Berichtentest ${st.step}/3</span></div>
+      ${topbar("cancel", "Stoppen", `Berichtentest · ${st.step} van 3`, "sluit")}
+      <div class="progress" aria-hidden="true"><i style="width:${Math.round(st.step/3*100)}%"></i></div>
       ${mascot(q, 65)}
-      <div class="card">${body}</div>
+      ${st.step === 3 ? `<div class="card">${body}</div>` : body}
       <div class="stepnav">${st.step>1?`<button class="btn secondary" id="back">Terug</button>`:""}
-        <button class="btn ${st.step===3?"accent":""}" id="next" ${canNext?"":"disabled"}>${nextLabel}</button></div>`;
+        <button class="btn" id="next" ${canNext?"":"disabled"}>${nextLabel}</button></div>`;
     document.getElementById("cancel").onclick = () => { S.tab="home"; route(); };
     document.getElementById("back")?.addEventListener("click", () => { saveWhy(); st.step = (st.step === 3 && st.fav === "niet_weten") ? 1 : st.step - 1; render(); });
     $app.querySelectorAll(".choice[data-t]").forEach(b => b.onclick = () => {
@@ -1436,7 +1626,7 @@ function viewMessageTest(date){
         await db.saveRating(S.user.id, { checkin_date:date, scenario:sc.id, shown_order:order,
           favorite_tone:st.fav, least_tone:st.least, reason:st.reason.trim() || null,
           duration_seconds:Math.round((Date.now()-t0)/1000) });
-        $app.innerHTML = `${demoBanner()}${mascot("Dankjewel! Zo leer ik hoe ik met jou moet praten. 💛", 80)}<button class="btn" id="home">Klaar</button>`;
+        $app.innerHTML = `${demoBanner()}${moment("Dankjewel! Zo leer ik hoe ik met jou moet praten.", 80)}<button class="btn" id="home">Klaar</button>`;
         document.getElementById("home").onclick = () => { S.tab="home"; route(); };
       }catch(e){ nb.disabled=false; nb.textContent="Opslaan"; toast("Opslaan mislukt: "+e.message); }
     };
@@ -1461,25 +1651,25 @@ async function viewChat(){
     return `<div class="lrow"><span class="av">${mascotSVG(70)}</span><div class="msg luna ${m.safe?"safe":""}">${esc(m.content)}${m.source==="ingebouwd"&&!DEMO?`<span class="src">ingebouwd antwoord</span>`:""}</div></div>`;
   }
   function render(){
-    const faq = `<div class="faq"><p class="small muted" style="margin:0 0 6px;font-weight:650">Vaak gesteld</p>
+    const faq = `<div class="faq"><p class="eyebrow">Vaak gesteld</p>
       <div class="chips">${VAAK_GESTELD.map(q=>`<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div></div>`;
     $app.innerHTML = `${demoBanner()}
-      <div class="chathead"><span class="av">${mascotSVG(75)}</span><div><b style="font-size:21px">${lunaNaam()}</b>
-        <div class="small muted">Geen arts · geeft geen diagnose</div></div>
-        <button class="link small" id="faqb" style="margin-left:auto">${ui.showFaq?"Verberg vragen":"Vaak gesteld"}</button></div>
+      <div class="chathead"><span class="av">${mascotSVG(75)}</span><div><span class="nm">${lunaNaam()}</span>
+        <span class="small muted">Geen arts, geen diagnose</span></div>
+        <button class="textbtn" id="faqb" aria-expanded="${ui.showFaq}">${ui.showFaq?"Verberg vragen":"Vaak gesteld"}</button></div>
       <div class="msgs">
         ${bubble({role:"luna", content:hello()})}
         ${ui.showFaq ? faq : ""}
         ${msgs.map(bubble).join("")}
         ${ui.confirm ? `<div class="confirm">Zal ik <b>${ui.confirm.map(s=>esc(symLabel(s))).join(", ")}</b> toevoegen aan vandaag? Dan hoef je het straks niet meer in te vullen.
-          <div class="row"><button class="btn" id="cyes">Ja, toevoegen</button><button class="btn secondary" id="cno">Nee</button></div></div>` : ""}
+          <div class="row"><button class="btn sm" id="cyes">Ja, toevoegen</button><button class="btn secondary sm" id="cno">Nee</button></div></div>` : ""}
         ${ui.busy ? `<div class="lrow"><span class="av">${mascotSVG(55)}</span><div class="msg luna"><span class="typing"><i></i><i></i><i></i></span></div></div>` : ""}
         ${!ui.busy && ui.sugs?.length ? `<div class="sugs">${ui.sugs.map(q=>`<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>` : ""}
       </div>
       <div class="chatpad"></div>
       <div class="composer"><div class="inner">
-        <textarea id="inp" rows="1" maxlength="600" placeholder="Vraag of vertel ${lunaNaam()} iets…"></textarea>
-        <button class="send" id="send" aria-label="Versturen" disabled>↑</button></div></div>`;
+        <textarea id="inp" rows="1" maxlength="600" aria-label="Bericht aan ${lunaNaam()}" placeholder="Vraag of vertel ${lunaNaam()} iets…"></textarea>
+        <button class="send" id="send" aria-label="Versturen" disabled>${ICON.stuur}</button></div></div>`;
     const inp = document.getElementById("inp"), send = document.getElementById("send");
     inp.oninput = () => { send.disabled = ui.busy || !inp.value.trim(); inp.style.height="auto"; inp.style.height=Math.min(120,inp.scrollHeight)+"px"; };
     inp.onkeydown = e => { if (e.key==="Enter" && !e.shiftKey){ e.preventDefault(); if (!send.disabled) ask(inp.value); } };
@@ -1488,7 +1678,7 @@ async function viewChat(){
     document.getElementById("faqb").onclick = () => { ui.showFaq = !ui.showFaq; render(); };
     document.getElementById("cyes")?.addEventListener("click", addConfirmed);
     document.getElementById("cno")?.addEventListener("click", () => { ui.confirm = null; render(); });
-    window.scrollTo(0, document.body.scrollHeight);
+    if (msgs.length || ui.busy) window.scrollTo(0, document.body.scrollHeight);
   }
   async function addConfirmed(){
     const list = ui.confirm, t = today(); ui.confirm = null;
@@ -1544,40 +1734,39 @@ function viewReminders(terug = "mydata"){
   const tijd = p.reminder_time || "21:00", modus = p.low_energy_mode || "auto";
   const kan = pushKan(), thuis = isThuisscherm();
   const uitleg = !kan || (isIOS() && !thuis)
-    ? `<div class="why" style="background:#FFF4D6;color:#6B5200">📲 <b>Eerst Luna op je beginscherm zetten.</b> Op een iPhone kan een web-app alleen meldingen sturen vanaf het beginscherm:
+    ? `<div class="note warn"><b>Eerst Luna op je beginscherm zetten.</b> Op een iPhone kan een web-app alleen meldingen sturen vanaf het beginscherm:
         open deze pagina in Safari → tik op <b>Deel</b> (vierkantje met pijl) → <b>Zet op beginscherm</b>. Open Luna daarna via het nieuwe icoontje en kom hier terug.</div>` : "";
   $app.innerHTML = `${demoBanner()}
-    <div class="row" style="align-items:center"><button class="link" id="back" style="flex:none">← Terug</button></div>
-    ${mascot(aan ? "Ik geef je een seintje als je het vergeet. 🌙" : "Zal ik je een seintje geven als je het vergeet?", 70)}
-    <div class="card"><b>Zo werken mijn herinneringen</b>
-      <ul class="small" style="padding-left:18px;margin:8px 0 0">
+    ${topbar("back", "Terug")}
+    <h1>Herinneringen</h1>
+    ${mascot(aan ? "Ik geef je een seintje als je het vergeet." : "Zal ik je een seintje geven als je het vergeet?", 70)}
+    ${uitleg}
+    <div class="card">
+      <label class="field mt0" for="tijd">Hoe laat?</label><input id="tijd" type="time" value="${esc(tijd)}" step="3600" aria-describedby="tijdh">
+      <p class="hint" id="tijdh">Kies een moment waarop je meestal even rustig zit, bijvoorbeeld na het avondeten.</p>
+      <label class="field" id="lem">Laag-energie-modus</label>
+      <div class="chips" role="group" aria-labelledby="lem">${[["auto","Automatisch"],["aan","Altijd"],["uit","Nooit"]].map(([v,l]) => `<button class="chip ${modus===v?"sel":""}" data-m="${v}" aria-pressed="${modus===v}">${l}</button>`).join("")}</div>
+      <p class="hint">Automatisch = als je energie laag was, of rond je menstruatie.</p>
+      <p class="error hidden" id="err" role="alert"></p>
+    </div>
+    ${aan ? `<button class="btn" id="opslaan">Opslaan</button>
+             <div class="footlinks"><button class="textbtn" id="test">Stuur een testmelding</button><button class="textbtn danger" id="uit">Herinneringen uitzetten</button></div>`
+          : `<button class="btn" id="aan" ${(!kan || (isIOS() && !thuis)) && !DEMO ? "disabled" : ""}>Herinneringen aanzetten</button>`}
+    <details class="disclose mt5" ${aan ? "" : "open"}><summary><span>Zo werken mijn herinneringen</span></summary><div class="in">
+      <ul class="small plain mt0">
         <li>Hooguit <b>één keer per dag</b>, op het tijdstip dat jij kiest.</li>
         <li><b>Nooit</b> als je je check-in al hebt ingevuld.</li>
         <li>Mis je een paar dagen? Dan vraag ik het <b>om de dag</b>, zonder schuldgevoel. Na een week stop ik vanzelf.</li>
         <li>Op zware dagen (laag-energie-modus) vraag ik minder: alleen je energie is dan ook genoeg.</li>
       </ul>
-      <p class="small muted" style="margin-top:8px">Hiervoor bewaar ik het meldingsadres van je telefoon, je tijdstip, en wanneer ik een melding stuurde en of je erop tikte. Zo leer ik welke herinneringen werken. Uitzetten kan altijd.</p>
-    </div>
-    ${uitleg}
-    <div class="card">
-      <label class="field" for="tijd">Hoe laat?</label><input id="tijd" type="time" value="${esc(tijd)}" step="3600">
-      <p class="small muted">Tip: kies een moment waarop je meestal even rustig zit, bijvoorbeeld na het avondeten.</p>
-      <label class="field">Laag-energie-modus</label>
-      <div class="chips">${[["auto","Automatisch"],["aan","Altijd"],["uit","Nooit"]].map(([v,l]) => `<button class="chip ${modus===v?"sel":""}" data-m="${v}">${l}</button>`).join("")}</div>
-      <p class="small muted">Automatisch = als je energie laag was, of rond je menstruatie.</p>
-      <p class="error hidden" id="err"></p>
-      <div style="height:12px"></div>
-      ${aan ? `<button class="btn" id="opslaan">Opslaan</button>
-               <button class="btn secondary" id="test" style="margin-top:10px">Stuur een testmelding</button>
-               <button class="btn danger" id="uit" style="margin-top:10px">Herinneringen uitzetten</button>`
-            : `<button class="btn accent" id="aan" ${(!kan || (isIOS() && !thuis)) && !DEMO ? "disabled" : ""}>Herinneringen aanzetten</button>`}
-    </div>
+      <p class="small muted mt2">Hiervoor bewaar ik het meldingsadres van je telefoon, je tijdstip, en wanneer ik een melding stuurde en of je erop tikte. Zo leer ik welke herinneringen werken. Uitzetten kan altijd.</p>
+    </div></details>
     <div class="card"><b>Liever via je eigen agenda?</b>
-      <p class="small muted">Werkt altijd, ook zonder meldingen: ik maak een dagelijkse afspraak met een wekker die je in je agenda zet.</p>
-      <button class="btn secondary" id="ics">Herinnering voor mijn agenda (.ics)</button></div>`;
+      <p class="small muted mt0">Werkt altijd, ook zonder meldingen: ik maak een dagelijkse afspraak met een wekker die je in je agenda zet.</p>
+      <button class="btn secondary sm mt3" id="ics">Herinnering voor mijn agenda (.ics)</button></div>`;
   let gekozen = modus;
   document.getElementById("back").onclick = () => { S.tab = terug; route(); };
-  $app.querySelectorAll(".chip[data-m]").forEach(b => b.onclick = () => { gekozen = b.dataset.m; $app.querySelectorAll(".chip[data-m]").forEach(x => x.classList.toggle("sel", x === b)); });
+  $app.querySelectorAll(".chip[data-m]").forEach(b => b.onclick = () => { gekozen = b.dataset.m; $app.querySelectorAll(".chip[data-m]").forEach(x => { x.classList.toggle("sel", x === b); x.setAttribute("aria-pressed", x === b); }); });
   const fout = m => { const e = document.getElementById("err"); e.textContent = m; e.classList.remove("hidden"); };
   const instellingen = () => ({ reminder_time: (document.getElementById("tijd").value || "21:00").slice(0,2) + ":00", low_energy_mode: gekozen });
   document.getElementById("aan")?.addEventListener("click", async () => {
@@ -1592,7 +1781,7 @@ function viewReminders(terug = "mydata"){
         await db.giveConsent(S.user.id, "herinneringen-v1");
       }
       await db.saveProfile(S.user.id, { reminder_on:true, ...instellingen() });
-      await loadData(); toast("Herinneringen staan aan 🌙"); viewReminders(terug);
+      await loadData(); toast("Herinneringen staan aan"); viewReminders(terug);
     }catch(e){ b.disabled = false; b.textContent = "Herinneringen aanzetten"; fout(e.message || String(e)); }
   });
   document.getElementById("opslaan")?.addEventListener("click", async () => {
@@ -1638,6 +1827,7 @@ function besteDag(item, voorsp){
   return kandidaten[0] || null;
 }
 function viewPlanning(){
+  const blijf = $app.querySelector(".pdag, #koppel") ? window.scrollY : 0;   // na een actie op dezelfde plek blijven
   setTabs(true);
   const dagen = Array.from({length:7}, (_,k) => addDays(today(), k));
   const voorsp = voorspellingReeks(today(), 7);
@@ -1653,83 +1843,89 @@ function viewPlanning(){
   const naamDag = d => nlDate(d, {weekday:"short", day:"numeric", month:"short"});
   const lunaZegt = !fNu ? "Vul je laatste menstruatiedatum in, dan kan ik je energie per dag inschatten."
     : letOpDagen.length ? `Deze week verwacht ik ${letOpDagen.length === 1 ? "één ‘let op’-dag" : letOpDagen.length + " ‘let op’-dagen"}: ${letOpDagen.map(v => nlDate(v.datum,{weekday:"long"})).join(", ")}.${voorstellen.length ? ` Ik heb ${voorstellen.length} voorstel${voorstellen.length>1?"len":""} om iets te schuiven.` : ""}`
-    : "Deze week zie ik geen dagen waarop je energie veel lager is dan normaal. 🌿";
+    : "Deze week zie ik geen dagen waarop je energie veel lager is dan normaal.";
   // voorstellen éénmaal per item per dag loggen (zonder titel)
   const gelogd = LS.get("agenda_gelogd", {});
   voorstellen.forEach(it => { const k = it.id + "|" + today(); if (!gelogd[k]){ gelogd[k] = 1;
     const v = voorsp.find(x => x.datum === it.date); db.planningEvent(S.user.id, { item_date:it.date, category:it.soort, forecast:v.waarde, phase:v.f?.key, action:"voorstel_getoond" }); } });
   LS.set("agenda_gelogd", gelogd);
-  const kleur = v => v.letOp ? "var(--accent)" : v.waarde >= v.gem + 3 ? "var(--sage)" : "var(--lav)";
+  const kleur = v => v.letOp ? "var(--ochre)" : v.waarde >= v.gem + 3 ? "var(--sage)" : "var(--lav)";
+  let vorigeFase = null;
   const dagKaart = v => {
     const its = items.filter(it => it.date === v.datum).sort((a,b) => (a.time||"").localeCompare(b.time||""));
-    return `<div class="card" style="padding:14px 16px">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
-        <b>${v.datum === today() ? "Vandaag" : naamDag(v.datum)}</b>
-        <span class="small muted" style="text-align:right">${v.f ? `dag ${v.f.cd} · ${esc(v.f.naam)}` : ""}</span></div>
-      <div style="display:flex;align-items:center;gap:10px;margin-top:8px">
-        <div class="bar" style="flex:1"><b style="width:${v.waarde}%;background:${kleur(v)}"></b></div>
-        <span class="small" style="min-width:92px;text-align:right">${v.ingevuld ? "ingevuld " : "verwacht "}<b>${v.waarde}</b>${v.letOp ? ` <span class="pill" style="background:var(--accent-soft);color:#A4442B">let op</span>` : ""}</span></div>
-      ${!v.ingevuld && v.f ? `<p class="small muted" style="margin:4px 0 0">${esc(v.zeker)}</p>` : ""}
-      ${its.length ? `<div style="margin-top:10px">${its.map(it => itemRij(it, v)).join("")}</div>` : ""}
-    </div>`;
+    const isVandaag = v.datum === today();
+    const faseTekst = v.f ? `dag ${v.f.cd}${v.f.naam !== vorigeFase ? ` · ${v.f.naam}` : ""}` : "";
+    vorigeFase = v.f?.naam ?? null;
+    return `<div class="pdag ${isVandaag ? "vandaag" : ""}">
+      <div class="dd"><span class="wd">${isVandaag ? "vandaag" : esc(nlDate(v.datum,{weekday:"short"}))}</span><span class="nr">${new Date(v.datum+"T12:00:00").getDate()}</span></div>
+      <div>
+        <div class="meter"><div class="bar" role="img" aria-label="${v.ingevuld ? "Ingevuld" : "Verwacht"}: energie ${v.waarde} van 100"><b style="width:${v.waarde}%;background:${kleur(v)}"></b></div>
+          <span class="val">${v.waarde}</span>${v.letOp ? `<span class="pill letop">let op</span>` : ""}</div>
+        <div class="fasekop">${v.ingevuld ? "ingevuld · " : ""}${esc(faseTekst)}</div>
+        ${its.map(it => itemRij(it, v)).join("")}
+      </div></div>`;
   };
   const itemRij = (it, v) => {
     const fit = pastBij(it.soort, v), S_ = SOORTEN[it.soort];
     const voorstel = voorstellen.includes(it) ? besteDag(it, voorsp) : null;
-    return `<div style="padding:8px 0;border-top:1px solid var(--line)">
-      <div style="display:flex;gap:10px;align-items:flex-start">
-        <span class="small muted" style="min-width:42px">${it.time || "hele dag"}</span>
-        <div style="flex:1"><div>${esc(it.title)}</div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px">
-            <button class="chip" data-soort="${esc(it.id)}" style="font-size:12px;padding:3px 9px">${S_.e} ${S_.l}</button>
-            ${fit === "past" ? `<span class="pill">✓ past goed bij deze dag</span>` : ""}
-            ${fit === "zwaar" ? `<span class="pill" style="background:var(--accent-soft);color:#A4442B">kost veel energie</span>` : ""}
-            ${it.verplaatst ? `<span class="pill" style="background:var(--lav-soft);color:#5B4B8A">↪ verplaatst van ${nlDate(it.origDate,{weekday:"short"})}${it.bron === "agenda" ? " · pas ook je echte agenda aan" : ""}</span>` : ""}
-            ${it.bron === "eigen" ? `<button class="link small" data-weg="${esc(it.id)}" style="padding:0">verwijderen</button>` : ""}
-          </div></div></div>
-      ${voorstel ? `<div class="confirm" style="margin:8px 0 0 52px">💡 ${nlDate(v.datum,{weekday:"long"})} verwacht ik minder energie. ${it.bron === "agenda" ? "Kun je dit verzetten naar" : "Zal ik dit verplaatsen naar"} <b>${nlDate(voorstel.datum,{weekday:"long", day:"numeric", month:"short"})}</b> (verwacht ${voorstel.waarde})?${it.bron === "agenda" ? " Hier zitten misschien anderen bij, dus overleg even." : ""}
-          <div class="row"><button class="btn" data-zet="${esc(it.id)}" data-naar="${voorstel.datum}">Verplaatsen</button><button class="btn secondary" data-laat="${esc(it.id)}">Laat staan</button></div></div>` : ""}
-    </div>`;
+    return `<div class="afspraak"><span class="tm">${it.time || "hele dag"}</span>
+      <div><div>${esc(it.title)}</div>
+        <div class="tags">
+          <button class="chip mini" data-soort="${esc(it.id)}" aria-label="Soort taak: ${S_.l}. Tik om te wisselen">${S_.l}</button>
+          ${fit === "past" ? `<span class="pill">past goed</span>` : ""}
+          ${fit === "zwaar" ? `<span class="pill letop">kost veel energie</span>` : ""}
+          ${it.verplaatst ? `<span class="pill lav">verplaatst van ${nlDate(it.origDate,{weekday:"short"})}</span>` : ""}
+          ${it.bron === "eigen" ? `<button class="textbtn" data-weg="${esc(it.id)}" style="min-height:28px;padding:0 4px;font-size:13px">verwijderen</button>` : ""}
+        </div>
+        ${it.verplaatst && it.bron === "agenda" ? `<p class="hint">Pas ook je echte agenda aan.</p>` : ""}
+      </div>
+        ${voorstel ? `<div class="voorstel">${nlDate(v.datum,{weekday:"long"}).replace(/^./, c => c.toUpperCase())} verwacht ik minder energie. ${it.bron === "agenda" ? "Kun je dit verzetten naar" : "Zal ik dit verplaatsen naar"} <b>${nlDate(voorstel.datum,{weekday:"long", day:"numeric", month:"short"})}</b> (verwacht ${voorstel.waarde})?${it.bron === "agenda" ? " Hier zitten misschien anderen bij, dus overleg even." : ""}
+          <div class="row"><button class="btn sm" data-zet="${esc(it.id)}" data-naar="${voorstel.datum}">Verplaatsen</button><button class="btn secondary sm" data-laat="${esc(it.id)}">Laat staan</button></div></div>` : ""}
+      </div>`;
   };
   const inz = fNu ? INZICHT[fNu.key] : null;
   const plan = heeftIets ? planVoorstellen(voorsp, items) : [];
+  const zeker = voorsp.find(v => !v.ingevuld && v.f)?.zeker;
   $app.innerHTML = `${demoBanner()}<h1>Planning</h1>
-    <div class="card tipcard" style="cursor:default"><span class="av">${mascotSVG(voorsp[0].waarde)}</span>
-      <span class="t"><span class="lab">${lunaNaam()}</span>${esc(lunaZegt)}</span></div>
-    <button class="btn secondary" id="rust">${RUST.get() ? "Je rustmoment loopt nog" : "Ik ga even rusten"}</button>
+    <div class="card tipcard static"><span class="av">${mascotSVG(voorsp[0].waarde)}</span>
+      <span class="t"><span class="lab">${lunaNaam()}</span>${esc(lunaZegt)}
+        <button class="link small" id="rust" style="display:block;font-family:var(--sans);margin-top:4px">${RUST.get() ? "Je rustmoment loopt nog" : "Ik ga even rusten"}</button></span></div>
     ${plan.length ? `<div class="card"><b>Voorstellen voor deze week</b>
-      ${plan.map((v,i) => `<div style="padding:10px 0;border-top:${i?"1px solid var(--line)":"0"}"><div class="small">${v.e} ${esc(v.tekst)}</div>
-        <div class="row" style="margin-top:8px"><button class="btn" data-plan="${i}" style="padding:9px 12px;font-size:15px">${v.knop}</button><button class="btn secondary" data-planweg="${i}" style="padding:9px 12px;font-size:15px">Nee, dank je</button></div></div>`).join("")}</div>` : ""}
-    ${!heeftIets ? `<div class="card"><b>Koppel je agenda</b>
-        <p class="small muted" style="margin-top:6px">Dan zie ik je afspraken naast je verwachte energie, en kan ik voorstellen om iets te schuiven. Ik kan je echte agenda niet aanpassen: ik maak een kopie in Luna waarin jij kunt schuiven.</p>
-        <label class="field" for="url">Privé iCal-link van je agenda</label>
-        <input id="url" type="text" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" autocomplete="off">
-        <button class="link small" id="hoe">Waar vind ik die link?</button>
-        <div class="why hidden" id="hoeuitleg">
+      ${plan.map((v,i) => `<div class="plan-item"><div class="small">${esc(v.tekst)}</div>
+        <div class="row mt2"><button class="btn sm" data-plan="${i}">${v.knop}</button><button class="textbtn" data-planweg="${i}">Nee, dank je</button></div></div>`).join("")}</div>` : ""}
+    ${!heeftIets ? `<h2>Koppel je agenda</h2>
+      <p class="small muted mt0">Dan zie ik je afspraken naast je verwachte energie, en kan ik voorstellen om iets te schuiven. Ik kan je echte agenda niet aanpassen: ik maak een kopie in Luna waarin jij kunt schuiven.</p>
+      <div class="card">
+        <label class="field mt0" for="url">Privé iCal-link van je agenda</label>
+        <input id="url" type="text" inputmode="url" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" autocomplete="off">
+        <button class="textbtn" id="hoe" style="margin-left:-8px" aria-expanded="false">Waar vind ik die link?</button>
+        <div class="note hidden" id="hoeuitleg" style="margin-top:0">
           <b>Google Agenda</b> (op een computer): Instellingen → kies links je agenda → <i>Agenda integreren</i> → kopieer <i>Geheim adres in iCal-indeling</i>.<br>
           <b>Outlook</b>: Instellingen → Agenda → Gedeelde agenda's → <i>Een agenda publiceren</i> → kopieer de ICS-link.<br>
           <b>iCloud</b>: Agenda-app → tik op ⓘ naast je agenda → zet <i>Openbare agenda</i> aan → deel link.<br>
           Deel deze link met niemand anders: wie hem heeft, kan je agenda lezen.</div>
-        <p class="small muted" style="margin-top:8px">🔒 Je afspraken blijven alleen op deze telefoon. Ik sla alleen op dát je iets verplaatst en welk soort taak het was, nooit de titel.</p>
-        <p class="error hidden" id="err"></p>
-        <button class="btn" id="koppel" style="margin-top:8px">Agenda koppelen</button>
-        <label class="btn secondary" style="margin-top:10px;text-align:center;cursor:pointer">Of kies een .ics-bestand<input type="file" id="bestand" accept=".ics,text/calendar" style="display:none"></label>
-        <button class="link small" id="alleeneigen" style="display:block;margin:10px auto 0">Liever alleen eigen taken toevoegen</button>
-      </div>` : ""}
-    ${heeftIets ? voorsp.map(dagKaart).join("") : ""}
-    ${heeftIets ? `<div class="row" style="margin-top:4px"><button class="btn secondary" id="nieuw">+ Taak</button>${heeftAgenda ? `<button class="btn secondary" id="ververs">↻ Vernieuwen</button>` : ""}</div>
-      <button class="btn secondary" id="export" style="margin-top:10px">Zet deze planning in je agenda (.ics)</button>` : ""}
-    ${inz ? `<div class="card"><b>Wist je dat?</b><p class="small" style="margin-top:6px">${esc(inz.t)}</p><p class="small muted">Bron: ${esc(inz.b)}</p>
-      <p class="small" style="margin-top:10px">${esc(DENKVERMOGEN)}</p><p class="small muted">Bron: ${esc(DENK_BRON)}</p></div>` : ""}
-    ${heeftAgenda ? `<p class="small muted" style="text-align:center">Agenda ververst: ${LS.get("agenda_ververst") ? new Date(LS.get("agenda_ververst")).toLocaleString("nl-NL",{weekday:"short",hour:"2-digit",minute:"2-digit"}) : "–"} · <button class="link small" id="ontkoppel">ontkoppelen</button></p>` : ""}`;
+        <p class="error hidden" id="err" role="alert"></p>
+        <button class="btn mt3" id="koppel">Agenda koppelen</button>
+        <label class="btn secondary mt2" style="cursor:pointer">Of kies een .ics-bestand<input type="file" id="bestand" accept=".ics,text/calendar" style="display:none"></label>
+      </div>
+      <p class="note">Je afspraken blijven alleen op deze telefoon. Ik sla alleen op dát je iets verplaatst en welk soort taak het was, nooit de titel.</p>
+      <button class="textbtn block mt2" id="alleeneigen">Liever alleen eigen taken toevoegen</button>` : ""}
+    ${heeftIets ? `<div class="weeklegend"><h2>Deze week</h2><span class="small muted">verwachte energie${zeker ? `, ${esc(zeker)}` : ""}</span></div>
+      <div class="week">${voorsp.map(dagKaart).join("")}</div>
+      <button class="btn secondary mt4" id="nieuw">Taak toevoegen</button>
+      <div class="footlinks"><button class="textbtn" id="export">Zet in je agenda (.ics)</button>${heeftAgenda ? `<button class="textbtn" id="ververs">Vernieuwen</button>` : ""}</div>` : ""}
+    ${inz ? `<div class="card mt5"><b>Wist je dat?</b><p class="small mt0">${esc(inz.t)}</p><p class="xs muted">Bron: ${esc(inz.b)}</p>
+      <p class="small mt3">${esc(DENKVERMOGEN)}</p><p class="xs muted">Bron: ${esc(DENK_BRON)}</p></div>` : ""}
+    ${heeftAgenda ? `<p class="small muted center">Agenda ververst: ${LS.get("agenda_ververst") ? new Date(LS.get("agenda_ververst")).toLocaleString("nl-NL",{weekday:"short",hour:"2-digit",minute:"2-digit"}) : "–"} · <button class="link small" id="ontkoppel">ontkoppelen</button></p>` : ""}`;
+  if (blijf) window.scrollTo(0, blijf);
 
   document.getElementById("rust").onclick = () => viewRust();
-  $app.querySelectorAll("[data-plan]").forEach(b => b.onclick = () => { const v = plan[+b.dataset.plan]; v.doe(); const w = LS.get("plan_weg", {}); w[v.key] = 1; LS.set("plan_weg", w); toast("Gedaan 🌿"); viewPlanning(); });
+  $app.querySelectorAll("[data-plan]").forEach(b => b.onclick = () => { const v = plan[+b.dataset.plan]; v.doe(); const w = LS.get("plan_weg", {}); w[v.key] = 1; LS.set("plan_weg", w); toast("Gedaan"); viewPlanning(); });
   $app.querySelectorAll("[data-planweg]").forEach(b => b.onclick = () => { const v = plan[+b.dataset.planweg]; const w = LS.get("plan_weg", {}); w[v.key] = 1; LS.set("plan_weg", w);
     db.planningEvent(S.user.id, { action:"genegeerd", category:v.key.split("|")[0] }); viewPlanning(); });
   const fout = m => { const e = document.getElementById("err"); if (e){ e.textContent = m; e.classList.remove("hidden"); } else toast(m); };
   const naKoppelen = async () => { try{ await db.giveConsent(S.user.id, "agenda-v1"); }catch{} db.planningEvent(S.user.id, { action:"agenda_gekoppeld" }); viewPlanning(); };
-  document.getElementById("hoe")?.addEventListener("click", () => document.getElementById("hoeuitleg").classList.toggle("hidden"));
+  document.getElementById("hoe")?.addEventListener("click", ev => { const open = !document.getElementById("hoeuitleg").classList.toggle("hidden"); ev.currentTarget.setAttribute("aria-expanded", open); });
   document.getElementById("koppel")?.addEventListener("click", async () => {
     const url = document.getElementById("url").value.trim(); if (!url) return fout("Plak eerst je iCal-link.");
     const b = document.getElementById("koppel"); b.disabled = true; b.textContent = "Agenda ophalen…";
@@ -1769,31 +1965,30 @@ function nieuweTaak(){
   const reeks = voorspellingReeks(today(), 14), vVan = d => reeks.find(x => x.datum === d);
   let soort = "overig";
   $app.innerHTML = `${demoBanner()}
-    <div class="row" style="align-items:center"><button class="link" id="back" style="flex:none">← Terug</button></div>
+    ${topbar("back", "Terug")}
+    <h1>Nieuwe taak</h1>
     ${mascot("Wat wil je inplannen? Ik kijk mee welke dag het beste past.", 70)}
-    <div class="card">
-      <label class="field" for="tt">Wat?</label><input id="tt" type="text" placeholder="Bijv. presentatie voorbereiden">
-      <label class="field">Soort taak</label>
-      <div class="chips" id="soorten">${SOORT_VOLGORDE.map(k => `<button class="chip" data-k="${k}">${SOORTEN[k].e} ${SOORTEN[k].l}</button>`).join("")}</div>
-      <label class="field">Welke dag?</label>
-      <div class="choices" id="dagen" style="grid-template-columns:1fr 1fr">${dagen.map(d => { const v = vVan(d);
-        return `<button class="choice" data-d="${d}" style="text-align:left;font-weight:500"><b>${d===today()?"Vandaag":nlDate(d,{weekday:"short",day:"numeric",month:"short"})}</b><span class="lbl" style="display:block">verwacht ${v.waarde}${v.letOp?" · let op":""}</span></button>`; }).join("")}</div>
-      <p class="small muted" id="advies" style="margin-top:8px"></p>
-      <label class="field" for="tm">Tijd (mag leeg)</label><input id="tm" type="time">
-      <div style="height:12px"></div><button class="btn" id="ok" disabled>Toevoegen</button>
-    </div>`;
+    <label class="field" for="tt">Wat?</label><input id="tt" type="text" placeholder="Bijv. presentatie voorbereiden">
+    <label class="field" id="sl">Soort taak</label>
+    <div class="chips" id="soorten" role="group" aria-labelledby="sl">${SOORT_VOLGORDE.map(k => `<button class="chip" data-k="${k}">${SOORTEN[k].l}</button>`).join("")}</div>
+    <label class="field" id="dl">Welke dag?</label>
+    <p class="hint mt0" id="advies" style="margin-bottom:8px"></p>
+    <div class="choices two" id="dagen" role="group" aria-labelledby="dl">${dagen.map(d => { const v = vVan(d);
+      return `<button class="choice dagkeuze" data-d="${d}"><b>${d===today()?"Vandaag":nlDate(d,{weekday:"short",day:"numeric",month:"short"})}</b><span class="fitdot" aria-hidden="true"></span><span class="lbl">verwacht ${v.waarde}${v.letOp?" · let op":""}</span></button>`; }).join("")}</div>
+    <label class="field" for="tm">Tijd <span class="muted">(mag leeg)</span></label><input id="tm" type="time">
+    <button class="btn mt5" id="ok" disabled>Toevoegen</button>`;
   let dag = null;
   const tt = document.getElementById("tt"), ok = document.getElementById("ok");
   const check = () => { ok.disabled = !(tt.value.trim() && dag); };
   const markeer = () => {
-    $app.querySelectorAll("#soorten .chip").forEach(c => c.classList.toggle("sel", c.dataset.k === soort));
+    $app.querySelectorAll("#soorten .chip").forEach(c => { c.classList.toggle("sel", c.dataset.k === soort); c.setAttribute("aria-pressed", c.dataset.k === soort); });
     const v = dagen.map(d => ({ d, ...vVan(d) }));
     $app.querySelectorAll("#dagen .choice").forEach(c => { const x = v.find(y => y.d === c.dataset.d);
-      const fit = pastBij(soort, x); c.classList.toggle("sel", c.dataset.d === dag);
-      c.style.borderColor = c.dataset.d === dag ? "" : fit === "past" ? "var(--sage)" : fit === "zwaar" ? "var(--accent)" : ""; });
+      const fit = pastBij(soort, x); c.classList.toggle("sel", c.dataset.d === dag); c.setAttribute("aria-pressed", c.dataset.d === dag);
+      c.classList.toggle("fit-past", fit === "past"); c.classList.toggle("fit-zwaar", fit === "zwaar"); });
     const goed = v.filter(x => pastBij(soort, x) === "past").slice(0, 3);
     document.getElementById("advies").textContent = KOST_ENERGIE.has(soort) || soort === "creatief"
-      ? (goed.length ? `Groen omrand = past goed: ${goed.map(x => nlDate(x.d,{weekday:"short", day:"numeric", month:"short"})).join(", ")}.` : "Ik zie de komende twee weken geen dag die er echt uitspringt.")
+      ? (goed.length ? `Groene stip = past goed: ${goed.map(x => nlDate(x.d,{weekday:"short", day:"numeric", month:"short"})).join(", ")}.` : "Ik zie de komende twee weken geen dag die er echt uitspringt.")
       : soort === "detail" || soort === "rustig" ? "Dit soort taak kan prima op een dag met minder energie." : "";
   };
   tt.oninput = () => { if (soort === "overig") soort = soortVan(tt.value); markeer(); check(); };
@@ -1931,21 +2126,23 @@ function viewRustTimer(){
     if (rest <= 0){ clearInterval(rustTik); try{ navigator.vibrate?.(200); }catch{} viewDebrief(); }
   };
   $app.innerHTML = `${demoBanner()}
-    ${mascot(`Rust maar. Ik hou <b>${esc(s.taak)}</b> vast en maak een beginnetje. 🌿`, 5)}
-    <div class="card" style="text-align:center">
-      <div id="klok" style="font-size:54px;font-weight:700;letter-spacing:1px">–</div>
-      <p class="small muted" style="margin:4px 0 0">Laptop dicht, even niets op een scherm.${DEMO ? "" : " Je krijgt een melding als het klaar is."}</p>
-    </div>
-    <details class="card"><summary class="small" style="cursor:pointer">Iets onthouden voor straks? <span class="muted">(hoeft niet)</span></summary>
-      <label class="field" for="tk">Waar was je mee bezig?</label><input id="tk" type="text" value="${esc(s.taak)}">
-      <label class="field" for="gb">Waar was je gebleven?</label><textarea id="gb" style="min-height:64px" placeholder="Bijv. halverwege de inleiding">${esc(s.gebleven)}</textarea>
-      <div style="margin-top:10px">${s.tekst ? `<p class="small muted">📎 ${lunaNaam()} leest mee (${s.tekst.split(/\s+/).filter(Boolean).length} woorden).</p>` :
-        `<label class="btn secondary" style="text-align:center;cursor:pointer;font-size:15px;padding:10px">📎 Kies je bestand (.docx, .txt)<input type="file" id="bestand" accept=".docx,.txt,.md" style="display:none"></label>
-         <textarea id="plak" style="min-height:56px;margin-top:8px" placeholder="…of plak een stukje tekst"></textarea>`}</div>
-      <p class="error hidden" id="bestfout"></p>
-    </details>
-    <div class="row"><button class="btn secondary" id="terug">Ik ben er al weer</button></div>
-    <button class="link small" id="annuleer" style="display:block;margin:12px auto 0;color:var(--muted)">✕ Toch niet rusten</button>`;
+    <div class="rust">
+      <p class="bubble">Rust maar. Ik hou <b>${esc(s.taak)}</b> vast en maak een beginnetje.</p>
+      <div class="adem">${mascotSVG(5)}</div>
+      <div class="klok" id="klok" role="timer" aria-live="off">–</div>
+      <p class="sub">Laptop dicht, even niets op een scherm. Adem mee met de cirkel: in als hij groeit, uit als hij krimpt.${DEMO ? "" : " Je krijgt een melding als het klaar is."}</p>
+      <details class="disclose"><summary><span>Iets onthouden voor straks?<span class="st">Hoeft niet</span></span></summary><div class="in">
+        <label class="field mt0" for="tk">Waar was je mee bezig?</label><input id="tk" type="text" value="${esc(s.taak)}">
+        <label class="field" for="gb">Waar was je gebleven?</label><textarea id="gb" style="min-height:64px" placeholder="Bijv. halverwege de inleiding">${esc(s.gebleven)}</textarea>
+        ${s.tekst ? `<p class="note">${lunaNaam()} leest mee (${s.tekst.split(/\s+/).filter(Boolean).length} woorden).</p>` :
+          `<label class="field">Laat ${lunaNaam()} meelezen <span class="muted">(hoeft niet)</span></label>
+           <label class="btn secondary sm" style="cursor:pointer">Kies een bestand (.docx, .txt)<input type="file" id="bestand" accept=".docx,.txt,.md" style="display:none"></label>
+           <textarea id="plak" style="min-height:56px;margin-top:8px" aria-label="Plak een stukje tekst" placeholder="…of plak een stukje tekst"></textarea>`}
+        <p class="error hidden" id="bestfout" role="alert"></p>
+      </div></details>
+      <button class="btn secondary" id="terug">Ik ben er al weer</button>
+      <button class="textbtn" id="annuleer">Toch niet rusten</button>
+    </div>`;
   const bewaar = (delta) => { const nu = RUST.get(); if (nu){ Object.assign(nu, delta, { opnieuw:true }); RUST.set(nu); } };
   document.getElementById("tk").onchange = e => bewaar({ taak: e.target.value.trim() || s.taak, soort: soortVan(e.target.value) });
   document.getElementById("gb").onchange = e => bewaar({ gebleven: e.target.value.trim() });
@@ -1953,7 +2150,7 @@ function viewRustTimer(){
   document.getElementById("bestand")?.addEventListener("change", async e => {
     const f = e.target.files?.[0]; if (!f) return;
     try { const v = await leesBestand(f); const nu = RUST.get();
-      bewaar({ tekst: v.slice(-20000), tekstSoort:"bestand", ...(nu?.taak === "Mijn werk" ? { taak: f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " "), soort: soortVan(f.name) } : {}) }); toast("Luna leest mee 📎"); viewRustTimer(); }
+      bewaar({ tekst: v.slice(-20000), tekstSoort:"bestand", ...(nu?.taak === "Mijn werk" ? { taak: f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " "), soort: soortVan(f.name) } : {}) }); toast(`${mijnLuna().naam} leest mee`); viewRustTimer(); }
     catch(err){ const el = document.getElementById("bestfout"); el.textContent = err.message; el.classList.remove("hidden"); } });
   document.getElementById("terug").onclick = () => { clearInterval(rustTik); viewDebrief(); };
   document.getElementById("annuleer").onclick = async () => { clearInterval(rustTik); try{ await db.eindRust(s.id, { ended_at:new Date().toISOString() }); }catch{} RUST.set(null); route(); };
@@ -1964,36 +2161,36 @@ async function viewDebrief(){
   let s = RUST.get(); if (!s) return route();
   let b = s.beginnetje;
   if (!b || s.opnieuw){
-    $app.innerHTML = `${demoBanner()}${mascot("Even je beginnetje klaarzetten…", 50)}`;
+    $app.innerHTML = `${demoBanner()}${moment("Even je beginnetje klaarzetten…", 50)}`;
     b = await maakBeginnetje(s); s = RUST.get() || s;
   }
   const geduurd = Math.max(1, Math.round((Date.now() - s.start) / 60000));
   let energie = null;
   $app.innerHTML = `${demoBanner()}
-    ${mascot(`Welkom terug! Je hebt ${geduurd} ${geduurd === 1 ? "minuut" : "minuten"} rust genomen. 💛`, 60)}
-    <div class="card" style="text-align:center">
-      <div class="small muted">Je was bezig met</div><div style="font-size:20px;font-weight:700">${esc(s.taak)}</div>
-      ${s.gebleven ? `<div class="small muted" style="margin-top:4px">gebleven bij: ${esc(s.gebleven)}</div>` : ""}
-      ${b?.stappen?.[0] ? `<div class="why" style="font-size:16px;color:var(--ink);margin-top:14px;text-align:left"><span class="small muted" style="display:block">Eerste stap</span>${esc(b.stappen[0])}</div>` : ""}
+    ${mascot(`Welkom terug. Je hebt ${geduurd} ${geduurd === 1 ? "minuut" : "minuten"} rust genomen.`, 60)}
+    <div class="card">
+      <span class="eyebrow">Je was bezig met</span><p class="debrief-taak">${esc(s.taak)}</p>
+      ${s.gebleven ? `<p class="small muted mt0">Gebleven bij: ${esc(s.gebleven)}</p>` : ""}
+      ${b?.stappen?.[0] ? `<div class="eerste-stap"><span class="eyebrow">Eerste kleine stap</span>${esc(b.stappen[0])}</div>` : ""}
     </div>
-    <button class="btn accent" id="verder" style="padding:16px;font-size:18px">Ga verder</button>
-    ${b?.beginnetje ? `<p class="small muted" style="text-align:center;margin:6px 0 0">Ik zet het beginnetje op je klembord.</p>` : ""}
-    <div style="text-align:center;margin-top:14px"><span class="small muted">Hoe voel je je? </span>
-      ${[["😴",25],["🙂",55],["⚡",85]].map(([e,v]) => `<button class="chip" data-e="${v}" style="font-size:18px">${e}</button>`).join(" ")}</div>
-    <details class="card" style="margin-top:16px"><summary style="cursor:pointer"><b>Meer</b> <span class="small muted">(alle stappen, beginnetje, later)</span></summary>
-      ${b ? `${b.stappen.map(x => `<label class="checkline" style="margin:8px 0"><input type="checkbox"><span>${esc(x)}</span></label>`).join("")}
-        ${b.beginnetje ? `<textarea id="opzet" style="min-height:140px;font-size:15px">${esc(b.beginnetje)}</textarea>` : ""}
-        <p class="small muted">${b.bron === "ai" ? `Gemaakt door de AI van ${lunaNaam()}` : `Ingebouwde hulp van ${lunaNaam()}`}</p>` : ""}
-      <div class="row" style="margin-top:10px"><button class="btn secondary" id="later">Nog te moe: later</button><button class="btn secondary" id="stop">Stoppen voor vandaag</button></div>
-    </details>`;
-  $app.querySelectorAll("[data-e]").forEach(k => k.onclick = () => { energie = +k.dataset.e; $app.querySelectorAll("[data-e]").forEach(x => x.classList.toggle("sel", x === k)); });
+    <button class="btn mt4" id="verder">Ga verder</button>
+    ${b?.beginnetje ? `<p class="hint center">Ik zet het beginnetje op je klembord.</p>` : ""}
+    <div class="gevoel" role="group" aria-label="Hoe voel je je nu?"><span class="muted">Hoe voel je je nu?</span>
+      ${[["Nog moe",25],["Oké",55],["Fris",85]].map(([e,v]) => `<button class="chip" data-e="${v}" aria-pressed="false">${e}</button>`).join("")}</div>
+    <details class="disclose mt5"><summary><span>Meer<span class="st">Alle stappen, het beginnetje, of later verder</span></span></summary><div class="in">
+      ${b ? `${b.stappen.map(x => `<label class="checkline" style="margin:10px 0"><input type="checkbox"><span>${esc(x)}</span></label>`).join("")}
+        ${b.beginnetje ? `<textarea id="opzet" aria-label="Beginnetje" style="min-height:140px;font-size:15px">${esc(b.beginnetje)}</textarea>` : ""}
+        <p class="xs muted">${b.bron === "ai" ? `Gemaakt door de AI van ${lunaNaam()}` : `Ingebouwde hulp van ${lunaNaam()}`}</p>` : ""}
+      <div class="stack mt4"><button class="btn secondary" id="later">Nog te moe: plan het later in</button><button class="btn secondary" id="stop">Stoppen voor vandaag</button></div>
+    </div></details>`;
+  $app.querySelectorAll("[data-e]").forEach(k => k.onclick = () => { energie = +k.dataset.e; $app.querySelectorAll("[data-e]").forEach(x => { x.classList.toggle("sel", x === k); x.setAttribute("aria-pressed", x === k); }); });
   const klaar = async (uitkomst) => {
     try{ await db.eindRust(s.id, { ended_at:new Date().toISOString(), energy_after:energie, outcome:uitkomst, beginnetje_bron:b?.bron ?? null, tekst_gedeeld:s.tekstSoort || "geen", task_category:s.soort }); }catch{}
     RUST.set(null);
   };
   document.getElementById("verder").onclick = async () => {
     if (b?.beginnetje){ try{ await navigator.clipboard.writeText(document.getElementById("opzet")?.value || b.beginnetje); }catch{} }
-    await klaar("verder"); toast("Succes! 🌿"); S.tab = "home"; route(); };
+    await klaar("verder"); toast("Succes. Eén kleine stap is genoeg."); S.tab = "home"; route(); };
   document.getElementById("stop").onclick = async () => {
     await klaar("gestopt");
     LS.set("agenda_eigen", [...AG.eigen(), { id:"eigen-" + Date.now(), title:s.taak, date:addDays(today(),1), time:null, duur:60, soort:s.soort, bron:"eigen", notitie:s.gebleven }]);
@@ -2011,8 +2208,7 @@ async function viewDebrief(){
 function viewLaptopKlaar(){
   setTabs(false);
   $app.innerHTML = `${demoBanner()}
-    ${mascot("Je rustmoment is klaar. 🌿 Je debrief staat op je laptop, met je tabbladen en het beginnetje.", 55)}
-    <div class="card"><p class="small" style="margin:0">Loop rustig terug. Luna op je laptop laat zien waar je was en hoe je verder kunt. Nog te moe? Dan kun je het daar later inplannen.</p></div>
+    ${moment("Je rustmoment is klaar.", 55, "Je debrief staat op je laptop, met je tabbladen en het beginnetje. Loop rustig terug. Nog te moe? Dan kun je het daar later inplannen.")}
     <button class="btn" id="ok">Oké</button>`;
   document.getElementById("ok").onclick = () => { S.tab = "home"; route(); };
 }
@@ -2033,7 +2229,7 @@ function planVoorstellen(voorsp, items){
       const tijd = ["15:00","14:00","16:00","13:00"].find(t => !bezet.some(b => b.slice(0,2) === t.slice(0,2))) || "15:00";
       const duur = v.letOp ? 20 : 15;
       uit.push({ key:`rust|${v.datum}`, e:"🌿", tekst:`Plan ${v.datum===today()?"vandaag":naam(v.datum)} om ${tijd} een rustmoment van ${duur} minuten${v.letOp ? ", je energie is dan waarschijnlijk lager" : ", je hebt die dag veel op je planning"}.`,
-        knop:"Inplannen", doe(){ LS.set("agenda_eigen", [...AG.eigen(), { id:"eigen-rust-" + Date.now(), title:`🌿 Rustmoment (${duur} min)`, date:v.datum, time:tijd, duur, soort:"rustig", bron:"eigen" }]);
+        knop:"Inplannen", doe(){ LS.set("agenda_eigen", [...AG.eigen(), { id:"eigen-rust-" + Date.now(), title:`Rustmoment (${duur} min)`, date:v.datum, time:tijd, duur, soort:"rustig", bron:"eigen" }]);
           db.planningEvent(S.user.id, { item_date:v.datum, category:"rustig", forecast:v.waarde, phase:v.f?.key, action:"rustblok_toegevoegd" }); } });
     }
   }
@@ -2054,30 +2250,41 @@ function planVoorstellen(voorsp, items){
 }
 
 /* ---------- 6. Geschiedenis ---------- */
-function viewHistory(){
+function viewHistory(toonAlles = false){
   setTabs(true);
   const t = today();
   const days = Array.from({length:28}, (_,k)=>addDays(t, k-27));
   const byDate = Object.fromEntries(S.list.map(c=>[c.date,c]));
   const strip = days.map(d => { const c = byDate[d];
-    return c ? `<div class="${c.period?"p":""}" style="height:${Math.max(4,c.energy??0)}%" title="${nlDate(d)}: energie ${c.energy}"></div>` : `<div class="empty" title="${nlDate(d)}: geen check-in"></div>`; }).join("");
-  const items = [...S.list].reverse().slice(0,60).map(c => {
-    const mood = MOODS.find(m=>m.v===c.mood);
+    return c ? `<div class="${c.period?"p":""}" style="height:${Math.max(4,c.energy??0)}%" title="${nlDate(d)}: energie ${c.energy ?? "–"}"></div>` : `<div class="empty" title="${nlDate(d)}: geen check-in"></div>`; }).join("");
+  const alle = [...S.list].reverse().slice(0,60), MAX = 14;
+  const items = alle.slice(0, toonAlles ? 60 : MAX).map(c => {
     const cd = cycleDayOn(c.date, S.profile, S.list);
-    const sym = (c.symptoms||[]).map(s => (SYMPTOMS.find(x=>x[0]===s)||[s,s])[1].split(" ")[0]).join(" ");
+    const sym = (c.symptoms||[]).map(s => (SYMPTOMS.find(x=>x[0]===s)||[s,s])[1].toLowerCase());
+    const sub = [c.period ? `<span class="pdot" aria-label="menstruatie"></span>` : "", sym.length ? esc(sym.join(", ")) : "",
+      (c.journal || Object.keys(c.notes||{}).length) ? "notitie" : ""].filter(Boolean).join(" ");
     return `<div class="hist-item">
       <div class="hist-date">${nlDate(c.date,{day:"numeric",month:"short"})}<span>${cd?`dag ${cd}`:""}</span></div>
-      <div><div class="bar"><b style="width:${c.energy??0}%"></b></div>
-        <div class="small muted" style="margin-top:4px">${c.period?`<span class="pill period">🔴</span> `:""}${sym}${(c.journal || Object.keys(c.notes||{}).length) ? " ✏️" : ""}</div></div>
-      <div style="font-size:22px">${mood?mood.e:""}</div></div>`;
+      <div><div class="meter" style="display:flex;align-items:center;gap:10px"><div class="bar" style="flex:1"><b style="width:${c.energy??0}%"></b></div><span class="small" style="min-width:22px;text-align:right">${c.energy ?? "–"}</span></div>
+        ${sub ? `<div class="hist-sub">${sub}</div>` : ""}</div>
+      <div title="${c.mood ? "stemming: " + MOODS.find(m=>m.v===c.mood)?.l : ""}">${c.mood ? gezicht(c.mood) : ""}</div></div>`;
   }).join("");
+  if (!S.list.length){
+    $app.innerHTML = `${demoBanner()}<h1>Geschiedenis</h1>${moment("Nog geen check-ins.", 60, "Na je eerste check-in zie je hier hoe je energie verloopt, en of dat met je cyclus samenhangt.")}
+      <button class="btn" id="eerste">Eerste check-in invullen</button>`;
+    document.getElementById("eerste").onclick = () => viewCheckin(today());
+    return;
+  }
   $app.innerHTML = `${demoBanner()}<h1>Geschiedenis</h1>
     <div class="card"><b>Energie, laatste 4 weken</b>
-      <div class="strip">${strip}</div>
-      <div class="range-labels" style="margin-top:6px"><span>${nlDate(days[0],{day:"numeric",month:"short"})}</span><span>vandaag</span></div>
-      <p class="small muted" style="margin-top:8px"><span style="color:var(--period)">■</span> dag met menstruatie · <span style="color:var(--lav)">■</span> andere dag · grijs = niet ingevuld</p>
+      <div class="strip" role="img" aria-label="Energie per dag over de laatste 4 weken">${strip}</div>
+      <div class="range-labels mt2"><span>${nlDate(days[0],{day:"numeric",month:"short"})}</span><span>vandaag</span></div>
+      <div class="legend"><span><i style="background:var(--period)"></i>menstruatie</span><span><i style="background:var(--lav)"></i>andere dag</span><span><i style="background:var(--line)"></i>niet ingevuld</span></div>
     </div>
-    <div class="card">${items || `<p class="muted">Nog geen check-ins. Je eerste staat hier na het invullen.</p>`}</div>`;
+    ${items ? `<h2>Per dag</h2><div class="card" style="padding-top:4px;padding-bottom:4px">${items}</div>
+      ${!toonAlles && alle.length > MAX ? `<button class="btn secondary" id="meer">Toon alle ${alle.length} dagen</button>` : ""}`
+      : moment("Nog geen check-ins.", 60, "Na je eerste check-in zie je hier hoe je energie verloopt.")}`;
+  document.getElementById("meer")?.addEventListener("click", () => { const y = window.scrollY; viewHistory(true); window.scrollTo(0, y); });
 }
 
 /* ---------- 7. Mijn data ---------- */
@@ -2095,9 +2302,25 @@ function toCSV(rows){
 function viewMyData(){
   setTabs(true);
   $app.innerHTML = `${demoBanner()}<h1>Mijn data</h1>
-    <p class="muted">Jouw gegevens zijn van jou. Hier zie je wat er bewaard wordt en kun je alles downloaden of verwijderen.</p>
-    <div class="card"><b>Wat er wordt bewaard</b>
-      <ul class="small" style="padding-left:18px;margin:8px 0 0">
+    <p class="lead">Jouw gegevens zijn van jou. Hier zie je wat er bewaard wordt en kun je alles downloaden of verwijderen.</p>
+    <div class="rows">
+      <button class="rowlink" id="mijnluna"><span class="ic">${mascotSVG(70)}</span><span><span class="tt">Jouw ${lunaNaam()}</span><span class="st">Naam, kleur en accessoire</span></span>${ICON.verder}</button>
+      <button class="rowlink" id="herin"><span class="ic">${ICON.bel}</span><span><span class="tt">Herinneringen</span><span class="st">${S.profile?.reminder_on ? `Aan, rond ${esc(S.profile.reminder_time)}` : "Uit"}</span></span>${ICON.verder}</button>
+    </div>
+    <h2>Mijn profiel</h2>
+    <div class="card">
+      <label class="field mt0" for="lp">Eerste dag laatste menstruatie <span class="muted">(bij start)</span></label><input id="lp" type="date" max="${today()}" value="${esc(S.profile?.last_period_start||"")}">
+      <label class="field" for="cl">Gemiddelde cycluslengte <span class="muted">(dagen)</span></label><input id="cl" type="number" min="15" max="60" inputmode="numeric" value="${esc(S.profile?.avg_cycle_length||28)}">
+      <button class="btn secondary sm mt4" id="savep">Profiel opslaan</button>
+    </div>
+    <h2>Luna op je laptop</h2>
+    <div class="card">
+      <p class="small mt0">Een knopje in Chrome: "Ik ga rusten". Luna houdt je taak en tabbladen vast, maakt een beginnetje en geeft een seintje als je lang zonder pauze werkt.</p>
+      <a class="btn secondary sm mt3" href="laptop/luna-op-je-laptop.zip" download>Download voor Chrome (.zip)</a>
+      <p class="hint">Installeren: uitpakken → <b>chrome://extensions</b> → Ontwikkelaarsmodus aan → Uitgepakte extensie laden → kies de map. Log in met dit account.</p></div>
+    <h2>Je gegevens</h2>
+    <details class="disclose"><summary><span>Wat er wordt bewaard<span class="st">Bekijk precies wat Luna opslaat</span></span></summary><div class="in">
+      <ul class="small plain mt0">
         <li>Je e-mailadres (om in te loggen)</li>
         <li>Je naam, startdatum laatste menstruatie en cycluslengte</li>
         <li>Je dagelijkse check-ins: energie, stemming, slaap, menstruatie, klachten, werk en alles wat je zelf typt</li>
@@ -2111,31 +2334,17 @@ function viewMyData(){
         <li>Hoe lang het invullen duurde (om de app sneller te maken)</li>
         <li>Later, als je dat wilt: hartslag en temperatuur van de Apple Watch</li>
       </ul>
-      <p class="small muted" style="margin-top:8px">Alleen jij en de onderzoeker kunnen dit zien. Niets wordt gedeeld met je werkgever, school of andere partijen.</p>
-    </div>
-    <div class="card"><b>Luna op je laptop</b>
-      <p class="small muted" style="margin-top:4px">Een knopje in Chrome: "Ik ga rusten". Luna houdt je taak en tabbladen vast, maakt een beginnetje en geeft een seintje als je lang zonder pauze werkt.</p>
-      <a class="btn secondary" href="laptop/luna-op-je-laptop.zip" download style="text-align:center;text-decoration:none">Download voor Chrome (.zip)</a>
-      <p class="small muted" style="margin-top:6px">Installeren: uitpakken → <b>chrome://extensions</b> → Ontwikkelaarsmodus aan → Uitgepakte extensie laden → kies de map. Log in met dit account.</p></div>
-    <div class="card"><b>Herinneringen</b>
-      <p class="small muted" style="margin-top:4px">${S.profile?.reminder_on ? `Aan, rond ${esc(S.profile.reminder_time)}.` : "Uit."}</p>
-      <button class="btn secondary" id="herin">${S.profile?.reminder_on ? "Aanpassen" : "Instellen"}</button></div>
-    <button class="card tipcard" id="mijnluna"><span class="av">${mascotSVG(70)}</span>
-      <span class="t"><span class="lab">Jouw ${lunaNaam()}</span>Naam, kleur en accessoire aanpassen<span class="go">Aanpassen</span></span></button>
-    <div class="card"><b>Mijn profiel</b>
-      <label class="field" for="lp">Eerste dag laatste menstruatie (bij start)</label><input id="lp" type="date" max="${today()}" value="${esc(S.profile?.last_period_start||"")}">
-      <label class="field" for="cl">Gemiddelde cycluslengte</label><input id="cl" type="number" min="15" max="60" value="${esc(S.profile?.avg_cycle_length||28)}">
-      <div style="height:12px"></div><button class="btn secondary" id="savep">Profiel opslaan</button>
-    </div>
-    <div class="card"><b>Downloaden</b><p class="small muted">Neem je gegevens mee, bijvoorbeeld naar een andere app.</p>
-      <div class="row"><button class="btn secondary" id="csv">CSV (Excel)</button><button class="btn secondary" id="json">JSON (alles)</button></div>
+      <p class="small muted mt2">Alleen jij en de onderzoeker kunnen dit zien. Niets wordt gedeeld met je werkgever, school of andere partijen.</p>
+    </div></details>
+    <div class="card"><b>Downloaden</b><p class="small muted mt0">Neem je gegevens mee, bijvoorbeeld naar een andere app.</p>
+      <div class="row mt3"><button class="btn secondary sm" id="csv">CSV (Excel)</button><button class="btn secondary sm" id="json">JSON (alles)</button></div>
     </div>
     <div class="card"><b>Stoppen</b>
-      <p class="small muted">Dit verwijdert al je check-ins, je chat en je profiel en trekt je toestemming in. Dit kan niet ongedaan worden gemaakt. Wil je ook je account laten verwijderen, laat het Chloë weten.</p>
-      <button class="btn danger" id="del">Toestemming intrekken en alles verwijderen</button>
+      <p class="small muted mt0">Dit verwijdert al je check-ins, je chat en je profiel en trekt je toestemming in. Dit kan niet ongedaan worden gemaakt. Wil je ook je account laten verwijderen, laat het Chloë weten.</p>
+      <button class="btn danger sm mt3" id="del">Toestemming intrekken en alles verwijderen</button>
     </div>
-    <button class="btn secondary" id="out">Uitloggen</button>
-    <p class="small muted" style="text-align:center;margin-top:14px">Toestemmingsversie ${CONSENT_VERSION}</p>`;
+    <button class="btn secondary mt5" id="out">Uitloggen</button>
+    <p class="xs muted center mt3">Toestemmingsversie ${CONSENT_VERSION}</p>`;
   document.getElementById("herin").onclick = () => viewReminders("mydata");
   document.getElementById("mijnluna").onclick = () => viewMijnLuna("mydata");
   document.getElementById("savep").onclick = async () => {
@@ -2148,7 +2357,7 @@ function viewMyData(){
   document.getElementById("json").onclick = async () => { try{ const d = await db.exportAll(S.user.id); download(`mijn-data-${today()}.json`, JSON.stringify(d,null,2), "application/json"); }catch(e){ toast("Mislukt: "+e.message); } };
   document.getElementById("del").onclick = async () => {
     const b = document.getElementById("del");
-    if (b.dataset.sure !== "1"){ b.dataset.sure="1"; b.textContent="Weet je het zeker? Tik nogmaals om alles te verwijderen"; return; }
+    if (b.dataset.sure !== "1"){ b.dataset.sure="1"; b.textContent="Zeker weten? Tik nog een keer om alles te verwijderen"; b.style.background="var(--period)"; b.style.color="#fff"; return; }
     try{ await db.deleteAll(S.user.id); ["agenda_bron","agenda_items","agenda_eigen","agenda_aanp","agenda_genegeerd","agenda_gelogd","agenda_ververst","plan_weg","rust_actief"].forEach(k => LS.set(k, null)); await db.signOut(); S.user=null; S.tab="home"; toast("Je gegevens zijn verwijderd"); route(); }
     catch(e){ toast("Mislukt: "+e.message); }
   };
