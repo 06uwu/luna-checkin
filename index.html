@@ -10,7 +10,8 @@
 <meta name="apple-mobile-web-app-title" content="Luna">
 <meta name="theme-color" content="#FAF5EA">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="icon" href="icon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="manifest" href="manifest.json">
 <style>
   /* ================= HI-FI: "Luna als almanak" (editorial & volwassen) =================
@@ -19,7 +20,7 @@
      Eén opvallend element per scherm (de ring / Luna); de rest is stil. */
   @font-face{font-family:"Gelasio";src:url(fonts/gelasio.woff) format("woff");font-weight:400 700;font-style:normal;font-display:swap}
   @font-face{font-family:"Gelasio";src:url(fonts/gelasio-italic.woff) format("woff");font-weight:400 700;font-style:italic;font-display:swap}
-  @font-face{font-family:"DM Sans";src:url(fonts/dmsans.woff) format("woff");font-weight:300 800;font-style:normal;font-display:swap}
+  @font-face{font-family:"DM Sans";src:url(fonts/dmsans.woff) format("woff");font-weight:400 800;font-style:normal;font-display:swap}
   :root{
     /* kleur */
     --bg:#F0EFF2; --card:#FAFAFB; --ink:#231B2E; --muted:#6D6578; --line:#DAD6DF; --line-strong:#8A8396;
@@ -27,7 +28,7 @@
     --lav:#6F5E9B; --lav-soft:#E8E4F1; --lav-ink:#4F4178; --period:#9C2F45; --period-soft:#F2DFE3;
     --ochre:#A86B1F; --ochre-soft:#F3E7D3; --ochre-ink:#74490F;
     /* typeschaal (px): 12.5 · 14.5 · 17 · 20 · 24 · 34 */
-    --t-xs:12.5px; --t-sm:14.5px; --t-md:17px; --t-lg:20px; --t-xl:24px; --t-2xl:34px;
+    --t-xs:12.5px; --t-sm:14.5px; --t-md:17px; --t-lg:20px; --t-xl:24px; --t-2xl:30px;
     /* ruimteschaal (px): 4 · 8 · 12 · 16 · 24 · 32 · 48 */
     --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px; --s7:48px;
     --radius:14px; --radius-sm:10px; --shadow:none; --tap:44px;
@@ -45,10 +46,10 @@
   h2{font-family:var(--serif);font-weight:500;font-size:var(--t-lg);line-height:1.25;margin:var(--s6) 0 var(--s2)}
   h1 + .lead{margin-top:calc(-1 * var(--s1))}
   .lead{color:var(--muted);margin:0 0 var(--s4)}
-  b,strong{font-weight:650}
+  b,strong{font-weight:600}
   p{margin:6px 0}
   .muted{color:var(--muted)} .small{font-size:var(--t-sm);line-height:1.45} .xs{font-size:var(--t-xs)}
-  .eyebrow{display:block;font-family:var(--sans);font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.1px;margin:0 0 2px}
+  .eyebrow{display:block;font-family:var(--sans);font-size:var(--t-xs);font-weight:600;color:var(--muted);letter-spacing:.1px;margin:0 0 2px}
   .center{text-align:center} .mt0{margin-top:0} .mt2{margin-top:var(--s2)} .mt3{margin-top:var(--s3)} .mt4{margin-top:var(--s4)} .mt5{margin-top:var(--s5)}
   .stack{display:grid;gap:var(--s3)}
   :focus{outline:none}
@@ -57,7 +58,7 @@
 
   /* vlakken: geen zwevende kaarten met schaduw, maar rustige papiervlakken met een lijn */
   .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:var(--s4) 18px;margin:var(--s3) 0}
-  .card > b:first-child,.card-title{font-family:var(--serif);font-weight:500;font-size:19px;line-height:1.3;display:block;margin-bottom:2px}
+  .card > b:first-child,.card-title{font-family:var(--serif);font-weight:500;font-size:var(--t-lg);line-height:1.3;display:block;margin-bottom:2px}
   .card > :last-child{margin-bottom:0}
 
   /* knoppen: primair = moerbei (één per scherm), secundair = omlijnd, stil = tekstknop */
@@ -69,7 +70,7 @@
   .btn.secondary:hover{border-color:var(--ink)}
   .btn.accent{background:var(--accent);color:#fff}
   .btn.danger{background:transparent;color:var(--period);border-color:#C98C9A}
-  .btn.sm{min-height:var(--tap);padding:9px 14px;font-size:15px;border-radius:10px}
+  .btn.sm{min-height:var(--tap);padding:9px 14px;font-size:var(--t-sm);border-radius:10px}
   .btn.lopend{background:transparent;color:var(--ink);border-color:var(--sage)}
   .btn .dot{width:8px;height:8px;border-radius:50%;background:var(--sage);flex:none}
   .row{display:flex;gap:10px} .row>*{flex:1}
@@ -84,7 +85,7 @@
   .topbar .meta{font-size:var(--t-sm);color:var(--muted);text-align:right}
 
   /* formulieren */
-  label.field{display:block;margin:var(--s4) 0 6px;font-weight:600;font-size:15px}
+  label.field{display:block;margin:var(--s4) 0 6px;font-weight:600;font-size:var(--t-sm)}
   label.field .muted{font-weight:500}
   input[type=email],input[type=password],input[type=text],input[type=date],input[type=number],input[type=time],textarea{
     width:100%;min-height:48px;border:1px solid var(--line);border-radius:var(--radius-sm);padding:12px 14px;background:#fff;outline:none;transition:border-color .15s,box-shadow .15s}
@@ -92,7 +93,7 @@
   ::placeholder{color:#8F889A}
   textarea{min-height:120px;resize:vertical;line-height:1.5}
   .hint{font-size:var(--t-sm);color:var(--muted);margin:6px 0 0}
-  .error{color:var(--period);font-size:15px;margin-top:var(--s2)}
+  .error{color:var(--period);font-size:var(--t-sm);margin-top:var(--s2)}
   .hidden{display:none!important}
 
   /* notities: korte uitleg of waarschuwing, met een lijn links (geen gekleurde blokken) */
@@ -125,7 +126,7 @@
   .choices.two{grid-template-columns:1fr 1fr}
   .choices.five{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
   .choices.five .choice{padding:10px 2px 8px;display:flex;flex-direction:column;align-items:center;gap:4px}
-  .choice{min-height:52px;border:1px solid var(--line);background:#fff;border-radius:12px;padding:13px 14px;cursor:pointer;text-align:center;font-weight:550;
+  .choice{min-height:52px;border:1px solid var(--line);background:#fff;border-radius:12px;padding:13px 14px;cursor:pointer;text-align:center;font-weight:500;
     transition:border-color .15s,background .15s,color .15s}
   .choice:hover{border-color:var(--line-strong)}
   .choice.left{text-align:left;display:flex;gap:12px;align-items:center}
@@ -137,17 +138,17 @@
   .choice.sel .radio{border-color:#fff}
   .choice.sel .radio::after{content:"";position:absolute;inset:4px;border-radius:50%;background:#fff}
   .chips{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s1)}
-  .chip{min-height:40px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;cursor:pointer;font-size:15px;line-height:1.3;transition:background .15s,border-color .15s}
+  .chip{min-height:40px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;cursor:pointer;font-size:var(--t-sm);line-height:1.3;transition:background .15s,border-color .15s}
   .chip:hover{border-color:var(--line-strong)}
   .chip.sel{border-color:var(--ink);background:var(--ink);color:#fff}
-  .chip.mini{min-height:28px;font-size:12.5px;padding:3px 10px;color:var(--muted)}
+  .chip.mini{min-height:28px;font-size:var(--t-xs);padding:3px 10px;color:var(--muted)}
   input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent;margin:0;cursor:pointer}
   input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(to right,var(--ink) var(--p,50%),var(--line) var(--p,50%))}
   input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:#fff;border:1.5px solid var(--ink);margin-top:-12px}
   input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:var(--line)}
   input[type=range]::-moz-range-progress{height:4px;border-radius:4px;background:var(--ink)}
   input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#fff;border:1.5px solid var(--ink)}
-  .range-labels{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--muted)}
+  .range-labels{display:flex;justify-content:space-between;align-items:baseline;font-size:var(--t-xs);color:var(--muted)}
   .bigval{font-family:var(--serif);font-size:44px;line-height:1;color:var(--ink);text-align:center;margin:var(--s2) 0 0;font-variant-numeric:tabular-nums}
   .helpers{display:flex;flex-wrap:wrap;gap:0 var(--s2);margin:var(--s2) 0 0 calc(-1 * var(--s2))}
   .stepnav{display:flex;gap:10px;margin-top:var(--s5)}
@@ -157,20 +158,20 @@
   /* lijsten en cijfers */
   .stat{display:flex;justify-content:space-between;align-items:center;gap:var(--s4);padding:11px 0;border-bottom:1px solid var(--line)}
   .stat:last-child{border-bottom:0}
-  .stat > span:first-child{color:var(--muted);font-size:15px}
-  .stat b{font-family:var(--serif);font-weight:500;font-size:18px;text-align:right;display:inline-flex;align-items:center;gap:6px}
-  .stat b.tekst{font-family:var(--sans);font-size:15px;font-weight:550}
+  .stat > span:first-child{color:var(--muted);font-size:var(--t-sm)}
+  .stat b{font-family:var(--serif);font-weight:500;font-size:var(--t-md);text-align:right;display:inline-flex;align-items:center;gap:6px}
+  .stat b.tekst{font-family:var(--sans);font-size:var(--t-sm);font-weight:500}
   .stat .face{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round}
-  .pill{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;line-height:1.5;border-radius:999px;padding:1px 9px;background:var(--sage-soft);color:#3D5A4D;font-weight:600;font-family:var(--sans);white-space:nowrap}
+  .pill{display:inline-flex;align-items:center;gap:4px;font-size:var(--t-xs);line-height:1.5;border-radius:999px;padding:1px 9px;background:var(--sage-soft);color:#3D5A4D;font-weight:600;font-family:var(--sans);white-space:nowrap}
   .pill.period{background:var(--period-soft);color:var(--period)}
   .pill.letop{background:var(--ochre-soft);color:var(--ochre-ink)}
   .pill.lav{background:var(--lav-soft);color:var(--lav-ink)}
   .hist-item{display:grid;grid-template-columns:58px 1fr 26px;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
   .hist-item:last-child{border-bottom:0}
-  .hist-date{font-family:var(--serif);font-weight:500;font-size:16px;line-height:1.2}
-  .hist-date span{display:block;font-family:var(--sans);font-weight:500;color:var(--muted);font-size:12px}
+  .hist-date{font-family:var(--serif);font-weight:500;font-size:var(--t-md);line-height:1.2}
+  .hist-date span{display:block;font-family:var(--sans);font-weight:500;color:var(--muted);font-size:var(--t-xs)}
   .hist-item .face{width:22px;height:22px;stroke:var(--muted);fill:none;stroke-width:1.6;stroke-linecap:round}
-  .hist-sub{font-size:13px;color:var(--muted);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;gap:6px;align-items:center}
+  .hist-sub{font-size:var(--t-xs);color:var(--muted);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;gap:6px;align-items:center}
   .pdot{width:7px;height:7px;border-radius:50%;background:var(--period);display:inline-block;flex:none}
   .bar{height:4px;border-radius:4px;background:var(--line);overflow:hidden}
   .bar>b{display:block;height:100%;background:var(--ink);border-radius:4px}
@@ -178,7 +179,7 @@
   .strip>div{flex:1;border-radius:3px 3px 0 0;background:var(--lav);min-height:3px;position:relative}
   .strip>div.p{background:var(--period)}
   .strip>div.empty{background:var(--line)}
-  .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--muted);margin-top:var(--s3)}
+  .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:var(--t-xs);color:var(--muted);margin-top:var(--s3)}
   .legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:0}
 
   /* rijen: instellingen en doorklikken (Mijn data) */
@@ -208,20 +209,20 @@
     -webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);
     padding:4px 4px calc(env(safe-area-inset-bottom) + 4px);display:flex;justify-content:center;z-index:6}
   nav.tabs .inner{max-width:480px;width:100%;display:flex}
-  nav.tabs button{flex:1;min-width:0;min-height:54px;background:none;border:0;padding:6px 0 4px;color:var(--muted);font-size:11.5px;font-weight:550;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+  nav.tabs button{flex:1;min-width:0;min-height:54px;background:none;border:0;padding:6px 0 4px;color:var(--muted);font-size:var(--t-xs);font-weight:500;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
   nav.tabs button .tl{white-space:nowrap;letter-spacing:-.1px}
   nav.tabs button svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
   nav.tabs button.on{color:var(--ink)}
   nav.tabs button.on svg{stroke-width:2}
-  .demo-banner{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12.5px;margin:-8px 0 var(--s4);line-height:1.35}
+  .demo-banner{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:var(--t-xs);margin:-8px 0 var(--s4);line-height:1.35}
   .demo-banner::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ochre);flex:none}
   .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 84px);transform:translateX(-50%);
-    background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;font-size:15px;z-index:20;max-width:min(90vw,420px);width:max-content;text-align:center;
+    background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;font-size:var(--t-sm);z-index:20;max-width:min(90vw,420px);width:max-content;text-align:center;
     animation:toastIn .25s ease-out}
   nav.tabs.hidden ~ .toast{bottom:calc(env(safe-area-inset-bottom) + 24px)}
   @keyframes toastIn{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}
   dl.consent{margin:var(--s2) 0 0}
-  dl.consent dt{font-weight:650;margin-top:var(--s3);font-size:15px}
+  dl.consent dt{font-weight:600;margin-top:var(--s3);font-size:var(--t-sm)}
   dl.consent dd{margin:2px 0 0;font-size:var(--t-sm);line-height:1.5}
 
   /* Vandaag: de cyclusring is het ene opvallende element */
@@ -239,33 +240,33 @@
   .list{border-top:1px solid var(--line);margin:var(--s5) 0 0}
   .list .item{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:baseline;padding:14px 0;border-bottom:1px solid var(--line)}
   .list .item .k{color:var(--muted);font-size:var(--t-sm)}
-  .list .item .v{font-family:var(--serif);font-size:19px}
+  .list .item .v{font-family:var(--serif);font-size:var(--t-lg)}
 
   /* tip van Luna */
   .tipcard{display:grid;grid-template-columns:60px 1fr;gap:14px;align-items:center;cursor:pointer;text-align:left;width:100%;font:inherit;color:inherit}
   .tipcard .av svg{width:60px;height:53px}
-  .tipcard .t{font-family:var(--serif);font-size:17.5px;line-height:1.4}
-  .tipcard .lab{display:block;font-family:var(--sans);font-size:13px;font-weight:600;color:var(--muted);margin-bottom:2px}
+  .tipcard .t{font-family:var(--serif);font-size:var(--t-md);line-height:1.4}
+  .tipcard .lab{display:block;font-family:var(--sans);font-size:var(--t-xs);font-weight:600;color:var(--muted);margin-bottom:2px}
   .tipcard .go{display:block;font-family:var(--sans);font-size:var(--t-sm);font-weight:600;color:var(--accent);margin-top:6px}
   .tipcard.static{cursor:default}
 
   /* chat */
   .chathead{display:flex;align-items:center;gap:12px;padding-bottom:var(--s3);margin-bottom:var(--s3);border-bottom:1px solid var(--line)}
   .chathead .av svg{width:48px;height:42px}
-  .chathead .nm{font-family:var(--serif);font-weight:500;font-size:21px;line-height:1.2;display:block}
+  .chathead .nm{font-family:var(--serif);font-weight:500;font-size:var(--t-lg);line-height:1.2;display:block}
   .chathead .textbtn{margin-left:auto;white-space:nowrap;flex:none}
   .msgs{display:flex;flex-direction:column;gap:12px;padding-bottom:8px}
-  .msg{max-width:86%;padding:11px 14px;border-radius:16px;font-size:16px;white-space:pre-wrap;word-wrap:break-word}
+  .msg{max-width:86%;padding:11px 14px;border-radius:16px;font-size:var(--t-md);white-space:pre-wrap;word-wrap:break-word}
   .msg.me{align-self:flex-end;background:var(--ink);color:#fff;border-bottom-right-radius:4px}
   .lrow{display:flex;gap:8px;align-items:flex-start}
   .lrow .av svg{width:34px;height:30px;margin-top:4px}
-  .msg.luna{background:var(--card);border:1px solid var(--line);border-top-left-radius:4px;font-family:var(--serif);font-size:16.5px;line-height:1.45}
+  .msg.luna{background:var(--card);border:1px solid var(--line);border-top-left-radius:4px;font-family:var(--serif);font-size:var(--t-md);line-height:1.45}
   .msg.safe{background:var(--card);border-color:var(--line);border-left:3px solid var(--ochre)}
-  .msg .src{display:block;font-family:var(--sans);font-size:11.5px;color:var(--muted);margin-top:4px}
+  .msg .src{display:block;font-family:var(--sans);font-size:var(--t-xs);color:var(--muted);margin-top:4px}
   .sugs{display:flex;flex-wrap:wrap;gap:7px;margin:2px 0 4px 42px}
-  .sugs .chip,.faq .chip{font-size:14px;padding:8px 13px;text-align:left}
+  .sugs .chip,.faq .chip{font-size:var(--t-sm);padding:8px 13px;text-align:left}
   .faq{margin:4px 0 10px 42px}
-  .confirm{margin-left:42px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--sage);border-radius:12px;padding:12px 14px;font-size:15px}
+  .confirm{margin-left:42px;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--sage);border-radius:12px;padding:12px 14px;font-size:var(--t-sm)}
   .confirm .row{margin-top:10px}
   .typing{display:inline-flex;gap:4px}.typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:tp 1s infinite}
   .typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
@@ -278,7 +279,7 @@
   .composer .send svg{width:20px;height:20px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .composer .send:disabled{opacity:.35}
   .chatpad{height:150px}
-  .choice.bericht{align-items:flex-start;font-weight:450;line-height:1.45}
+  .choice.bericht{align-items:flex-start;font-weight:500;line-height:1.45}
   .choice .letter{font-family:var(--serif);font-weight:600;min-width:16px}
   .choice:disabled{opacity:.5;cursor:default}
   .checkline{display:flex;gap:12px;align-items:flex-start;margin:var(--s4) 0}
@@ -290,17 +291,17 @@
   .pdag{display:grid;grid-template-columns:52px 1fr;gap:14px;padding:var(--s4) 0;border-top:1px solid var(--line)}
   .week{border-bottom:1px solid var(--line)}
   .pdag .dd{font-family:var(--serif);line-height:1.1}
-  .pdag .dd .wd{display:block;font-family:var(--sans);font-size:12.5px;color:var(--muted);font-weight:600;text-transform:lowercase}
-  .pdag .dd .nr{font-size:24px}
+  .pdag .dd .wd{display:block;font-family:var(--sans);font-size:var(--t-xs);color:var(--muted);font-weight:600;text-transform:lowercase}
+  .pdag .dd .nr{font-size:var(--t-xl)}
   .pdag.vandaag .dd .nr{color:var(--accent)}
   .pdag .meter{display:flex;align-items:center;gap:10px}
   .pdag .meter .bar{flex:1}
   .pdag .meter .val{font-size:var(--t-sm);min-width:24px;text-align:right;font-variant-numeric:tabular-nums}
-  .pdag .fasekop{font-size:13px;color:var(--muted);margin-top:3px}
+  .pdag .fasekop{font-size:var(--t-xs);color:var(--muted);margin-top:3px}
   .afspraak{display:grid;grid-template-columns:44px 1fr;gap:10px;margin-top:var(--s3)}
-  .afspraak .tm{font-size:13px;color:var(--muted);padding-top:2px;font-variant-numeric:tabular-nums}
+  .afspraak .tm{font-size:var(--t-xs);color:var(--muted);padding-top:2px;font-variant-numeric:tabular-nums}
   .afspraak .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;align-items:center}
-  .voorstel{grid-column:1 / -1;margin:var(--s3) 0 0;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--ochre);border-radius:12px;padding:12px 14px;font-size:15px}
+  .voorstel{grid-column:1 / -1;margin:var(--s3) 0 0;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--ochre);border-radius:12px;padding:12px 14px;font-size:var(--t-sm)}
   .voorstel .row{margin-top:10px}
   .plan-item{padding:var(--s3) 0;border-top:1px solid var(--line)}
   .plan-item:first-of-type{border-top:0;padding-top:var(--s2)}
@@ -351,16 +352,16 @@
     --serif:"DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   }
   html,body{background:var(--bg);color:var(--ink)}
-  h1{font-family:var(--sans);font-weight:700;font-size:30px;letter-spacing:-.9px;line-height:1.1}
-  h2{font-family:var(--sans);font-weight:700;font-size:19px;letter-spacing:-.3px}
+  h1{font-family:var(--sans);font-weight:700;font-size:var(--t-2xl);letter-spacing:-.9px;line-height:1.1}
+  h2{font-family:var(--sans);font-weight:700;font-size:var(--t-lg);letter-spacing:-.3px}
   .bubble,.home-zin,.tipcard .t,.msg.luna,.moment .bubble,.rust .bubble{font-family:var(--sans);font-weight:500;letter-spacing:-.2px}
-  .card > b:first-child,.card-title{font-family:var(--sans);font-weight:700;font-size:17px;letter-spacing:-.2px}
+  .card > b:first-child,.card-title{font-family:var(--sans);font-weight:700;font-size:var(--t-md);letter-spacing:-.2px}
   .card{background:var(--card);border:0;border-radius:var(--radius);box-shadow:0 1px 0 rgba(29,43,76,.04),0 8px 24px -14px rgba(36,86,166,.22)}
   .card.roze,.card.cyaan,.card.blauw-zacht{background:var(--blauw-soft);box-shadow:none}
   .card.blauw{background:var(--blauw);color:var(--creme);box-shadow:none}
   .card.blauw .muted,.card.blauw .small{color:#DCE6F6}
   /* knoppen: blauw vlak met crème tekst; secundair = blauwe lijn */
-  .btn{background:var(--blauw);color:var(--creme);border:1.5px solid var(--blauw);border-radius:16px;box-shadow:none;font-weight:650;transition:transform .1s,background .2s}
+  .btn{background:var(--blauw);color:var(--creme);border:1.5px solid var(--blauw);border-radius:16px;box-shadow:none;font-weight:600;transition:transform .1s,background .2s}
   .btn:active{transform:scale(.985);box-shadow:none}
   .btn.accent,.btn.cyaan{background:var(--blauw);color:var(--creme)}
   .btn.secondary{background:transparent;color:var(--blauw);border-color:var(--blauw)}
@@ -428,50 +429,55 @@
   .eerste-stap{background:var(--blauw-soft);border:0}
   .eerste-stap .eyebrow{color:var(--blauw)}
   .pdag .dd,.pdag .dd .nr{font-family:var(--sans);font-weight:700}
-  .pdag.vandaag .dd .nr{color:var(--creme);background:var(--blauw);border-radius:10px;padding:0 6px}
+  .pdag.vandaag .dd .nr{color:var(--creme);background:var(--blauw);border-radius:10px;padding:0 6px;display:inline-block;margin-top:4px}
   .pdag{border-top:1.5px dashed var(--line)}
   .voorstel{background:var(--card);border:0;border-left:3px solid var(--roze);border-radius:14px;box-shadow:0 6px 18px -12px rgba(36,86,166,.25)}
   .swatch{border:2px solid var(--line)} .swatch.sel{border-color:var(--blauw);box-shadow:inset 0 0 0 3px var(--bg)}
 
   /* het blauwe actieblok: drie acties met een lijn-icoon, gestippeld gescheiden */
   .actieblok{display:grid;grid-template-columns:repeat(3,1fr);background:var(--blauw);border-radius:22px;padding:14px 6px;margin:var(--s4) 0 var(--s2)}
-  .actieblok button{background:none;border:0;color:var(--creme);display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 4px;cursor:pointer;font:inherit;font-size:14px;font-weight:600;min-height:88px;justify-content:center;border-radius:14px}
+  .actieblok button{background:none;border:0;color:var(--creme);display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 4px;cursor:pointer;font:inherit;font-size:var(--t-sm);font-weight:600;min-height:88px;justify-content:center;border-radius:14px}
   .actieblok button + button{border-left:1.5px dashed rgba(255,251,241,.55);border-radius:0}
   .actieblok svg{width:40px;height:40px;stroke:var(--creme);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
   .actieblok button:active{opacity:.75}
-  .actieblok .sub{font-size:11.5px;font-weight:500;opacity:.75;margin-top:-4px}
-  .lintje{background:var(--blauw);color:var(--creme);border-radius:12px;padding:9px 14px;font-size:14px;font-weight:600;margin:10px 0}
+  .actieblok .sub{font-size:var(--t-xs);font-weight:500;opacity:.75;margin-top:-4px}
+  .lintje{background:var(--blauw);color:var(--creme);border-radius:12px;padding:9px 14px;font-size:var(--t-sm);font-weight:600;margin:10px 0}
 
   /* maatje kiezen */
-  .dieren{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:var(--s2)}
-  .dier{border:1.5px solid transparent;background:var(--card);border-radius:18px;padding:8px 4px 10px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:600;font-size:14px;color:var(--ink);box-shadow:0 6px 18px -12px rgba(36,86,166,.25)}
-  .dier .mascot{width:92px;height:86px}
+  .dieren{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:var(--s2)}
+  .dier{border:1.5px solid transparent;background:var(--card);border-radius:18px;padding:8px 4px 10px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:600;font-size:var(--t-sm);color:var(--ink);box-shadow:0 6px 18px -12px rgba(36,86,166,.25)}
+  .dier .mascot{width:100%;max-width:92px;height:auto;aspect-ratio:160/150}
   .dier.sel{border-color:var(--blauw);background:var(--blauw-soft);box-shadow:none}
 
   /* agenda: dagweergave met tijdsloten */
   .seg{display:flex;background:var(--blauw-soft);border:0;border-radius:14px;padding:4px;gap:4px;margin:var(--s2) 0 var(--s3)}
-  .seg button{flex:1;min-height:40px;border:0;border-radius:11px;background:none;font-weight:650;cursor:pointer;color:var(--blauw)}
+  .seg button{flex:1;min-height:40px;border:0;border-radius:11px;background:none;font-weight:600;cursor:pointer;color:var(--blauw)}
   .seg button.on{background:var(--blauw);color:var(--creme)}
   .dagstrip{display:flex;gap:8px;overflow-x:auto;padding:4px 22px 10px;margin:0 -22px;scrollbar-width:none}
   .dagstrip::-webkit-scrollbar{display:none}
   .dagstrip button{flex:none;width:52px;min-height:70px;border:0;background:var(--card);border-radius:16px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-weight:600;color:var(--ink);box-shadow:0 6px 16px -12px rgba(36,86,166,.3)}
-  .dagstrip .wd{font-size:12px;color:var(--muted);text-transform:lowercase}
-  .dagstrip .nr{font-size:19px;font-weight:700;letter-spacing:-.5px}
+  .dagstrip .wd{font-size:var(--t-xs);color:var(--muted);text-transform:lowercase}
+  .dagstrip .nr{font-size:var(--t-lg);font-weight:700;letter-spacing:-.5px}
   .dagstrip .ed{width:6px;height:6px;border-radius:50%;margin-top:4px;border:0}
   .dagstrip button.on{background:var(--blauw);color:var(--creme);box-shadow:none}
   .dagstrip button.on .wd{color:#DCE6F6}
   .daginfo{display:flex;align-items:center;gap:10px;margin:2px 0 12px;font-size:var(--t-sm);color:var(--muted)}
   .daginfo .bar{flex:1;max-width:120px}
   .tijdlijn{position:relative;border-top:1.5px dashed var(--line);margin-top:4px}
-  .tijdlijn .uur{position:absolute;left:0;right:0;border-top:1.5px dashed var(--line);font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .tijdlijn .uur{position:absolute;left:0;right:0;border-top:1.5px dashed var(--line);font-size:var(--t-xs);color:var(--muted);font-variant-numeric:tabular-nums}
   .tijdlijn .uur span{position:absolute;top:-9px;left:0;background:var(--bg);padding-right:6px}
   .tijdlijn .nu{position:absolute;left:40px;right:0;height:0;border-top:2px solid var(--roze);z-index:3}
   .tijdlijn .nu::before{content:"";position:absolute;left:-5px;top:-6px;width:10px;height:10px;border-radius:50%;background:var(--roze)}
   .blok{position:absolute;left:46px;right:2px;border:0;border-left:3px solid var(--blauw);border-radius:12px;padding:6px 44px 6px 12px;overflow:hidden;cursor:pointer;text-align:left;font:inherit;color:var(--ink);
     display:flex;flex-direction:column;justify-content:flex-start;z-index:2;transition:transform .12s;background:var(--blauw-soft)}
   .blok:active{transform:scale(.985)}
-  .blok .bt{font-weight:650;font-size:14.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .blok .bs{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .blok .bt{font-weight:600;font-size:var(--t-sm);line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .blok.kort .bt{display:block;white-space:nowrap;text-overflow:ellipsis}
+  .blok.mid .bt{-webkit-line-clamp:1}
+  .blok.mid{padding-top:4px;padding-bottom:3px}
+  @media (max-width:359px){.blok.kort .bs{display:none}}
+  .row{flex-wrap:wrap}
+  .blok .bs{font-size:var(--t-xs);color:var(--muted);font-variant-numeric:tabular-nums}
   .blok .vink{position:absolute;right:8px;top:6px;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--blauw);background:var(--creme);display:grid;place-items:center}
   .blok .vink svg{width:15px;height:15px;stroke:var(--creme);fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;opacity:0}
   .blok.kort{flex-direction:row;align-items:center;gap:8px;padding-top:2px;padding-bottom:2px;padding-right:38px}
@@ -494,13 +500,13 @@
   .feest{position:fixed;inset:0;z-index:40;pointer-events:none;overflow:hidden;display:grid;place-items:center}
   .feest .maatje{background:var(--card);border-radius:28px;box-shadow:0 20px 50px -20px rgba(36,86,166,.45);padding:14px 24px 18px;text-align:center;animation:popIn .35s cubic-bezier(.2,1.4,.4,1)}
   .feest .maatje .mascot{width:150px;height:140px}
-  .feest .maatje p{margin:0;font-weight:700;font-size:18px;color:var(--blauw)}
+  .feest .maatje p{margin:0;font-weight:700;font-size:var(--t-md);color:var(--blauw)}
   .feest i{position:absolute;top:-20px;width:9px;height:13px;border-radius:3px;animation:val var(--d,2.4s) cubic-bezier(.3,.6,.6,1) forwards}
   @keyframes val{0%{transform:translate(0,0) rotate(0)}100%{transform:translate(var(--x,0),110vh) rotate(var(--r,540deg))}}
   @keyframes popIn{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
   .verzet{padding:12px 0;border-bottom:1.5px dashed var(--line)}
   .verzet:last-child{border-bottom:0}
-  .verzet .wat{font-weight:650}
+  .verzet .wat{font-weight:600}
   .verzet .naar{font-size:var(--t-sm);color:var(--muted);margin-top:2px}
   /* ---------- cycle buddy: lijntekening + bewegingen per energie ---------- */
   .buddy{overflow:visible}
@@ -547,7 +553,7 @@
   <button data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14.5A8 8 0 0 1 9.5 5a8 8 0 1 0 9.5 9.5Z"/></svg><span class="tl">Vandaag</span></button>
   <button data-tab="chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a7.5 7.5 0 0 1-11 6.6L4 20l1.4-4.5A7.5 7.5 0 1 1 20 12Z"/></svg><span class="tl">Luna</span></button>
   <button data-tab="planning"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span class="tl">Planning</span></button>
-  <button data-tab="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M5 15l4-5 4 3 6-7"/></svg><span class="tl">Geschiedenis</span></button>
+  <button data-tab="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M5 15l4-5 4 3 6-7"/></svg><span class="tl">Terugblik</span></button>
   <button data-tab="mydata"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg><span class="tl">Mijn data</span></button>
 </div></nav>
 
@@ -1507,7 +1513,7 @@ function viewHome(){
     <p class="home-zin">${esc(zin)}</p>
     <div class="actieblok">
       ${done ? `<button id="edit"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="11" y="8" width="26" height="33" rx="4"/><path d="M18 8v-2h12v2M17 20l4 4 9-9M17 31h14"/></svg>Aanpassen<span class="sub">check-in staat erin</span></button>`
-        : laag ? `<button id="snel"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="11" y="8" width="26" height="33" rx="4"/><path d="M18 8v-2h12v2M17 22h14M17 30h8"/></svg>Check-in<span class="sub">snel: alleen energie</span></button>`
+        : laag ? `<button id="snel"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="11" y="8" width="26" height="33" rx="4"/><path d="M18 8v-2h12v2M17 22h14M17 30h8"/></svg>Check-in<span class="sub">alleen energie</span></button>`
         : `<button id="go"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="11" y="8" width="26" height="33" rx="4"/><path d="M18 8v-2h12v2M17 20h14M17 27h14M17 34h8"/></svg>Check-in<span class="sub">± 1 minuut</span></button>`}
       <button id="rust"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 20h24v9a10 10 0 0 1-10 10h-4a10 10 0 0 1-10-10Z"/><path d="M34 23h3a4 4 0 0 1 0 8h-3M18 9c-2 3 2 5 0 8M25 9c-2 3 2 5 0 8"/></svg>${RUST.get() ? "Rust loopt" : "Even rusten"}<span class="sub">${RUST.get() ? "tik om te zien" : "één tik"}</span></button>
       <button id="naarplanning"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="11" width="32" height="29" rx="5"/><path d="M8 20h32M16 7v8M32 7v8M16 28h4M26 28h6M16 34h4"/></svg>Planning<span class="sub">${AG.bron() || AG.eigen().length ? "jouw dag" : "agenda koppelen"}</span></button>
@@ -2182,7 +2188,7 @@ function vierFeest(tekst = "Taak afgerond!", staat = "blij"){
 }
 
 /* ---------- 5e-5. Agenda als dag met tijdsloten ---------- */
-const UUR_VAN = 7, UUR_TOT = 23, PX_UUR = 58;
+const UUR_VAN = 7, UUR_TOT = 23, PX_UUR = 64;
 function dagWeergave(dag, voorsp, alleItems){
   const v = voorsp.find(x => x.datum === dag) || voorspellingReeks(dag, 1)[0];
   const its = alleItems.filter(it => it.date === dag);
@@ -2200,10 +2206,10 @@ function dagWeergave(dag, voorsp, alleItems){
     const s = Math.max(min(it.time), UUR_VAN * 60), top = (s - UUR_VAN * 60) / 60 * PX_UUR, h = Math.max((it.duur || 60) / 60 * PX_UUR - 3, 34);
     const eindT = (() => { const e = min(it.time) + (it.duur || 60); return `${pad(Math.floor(e / 60) % 24)}:${pad(e % 60)}`; })();
     const zwaarOpLetOp = KOST_ENERGIE.has(it.soort) && v.letOp;
-    return `<button class="blok s-${it.soort} ${it.klaar ? "klaar" : ""} ${zwaarOpLetOp ? "letop" : ""} ${h < 50 ? "kort" : ""}" data-blok="${esc(it.id)}"
+    return `<button class="blok s-${it.soort} ${it.klaar ? "klaar" : ""} ${zwaarOpLetOp ? "letop" : ""} ${h < 42 ? "kort" : h < 84 ? "mid" : ""}" data-blok="${esc(it.id)}"
         style="top:${top}px;height:${h}px;left:calc(46px + ${kolom[i]} * (100% - 48px) / ${groepBreed[groepVan[i]]});width:calc((100% - 48px) / ${groepBreed[groepVan[i]]} - 4px)"
         aria-label="${esc(it.title)}, ${it.time} tot ${eindT}${it.klaar ? ", afgerond" : ""}">
-      <span class="bt">${esc(it.title)}</span><span class="bs">${it.time}–${eindT}</span>
+      <span class="bt">${esc(it.title)}</span><span class="bs">${h < 42 ? it.time : `${it.time}–${eindT}`}</span>
       <span class="vink" data-vink="${esc(it.id)}" role="checkbox" aria-checked="${!!it.klaar}" aria-label="Afvinken"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span></button>`;
   }).join("");
   const uren = Array.from({ length: UUR_TOT - UUR_VAN }, (_, k) => `<div class="uur" style="top:${k * PX_UUR}px"><span>${pad(UUR_VAN + k)}:00</span></div>`).join("");
@@ -2296,7 +2302,7 @@ function viewPlanning(){
           ${fit === "past" ? `<span class="pill">past goed</span>` : ""}
           ${fit === "zwaar" ? `<span class="pill letop">kost veel energie</span>` : ""}
           ${it.verplaatst ? `<span class="pill lav">verplaatst van ${nlDate(it.origDate,{weekday:"short"})}</span>` : ""}
-          ${it.bron === "eigen" ? `<button class="textbtn" data-weg="${esc(it.id)}" style="min-height:28px;padding:0 4px;font-size:13px">verwijderen</button>` : ""}
+          ${it.bron === "eigen" ? `<button class="textbtn" data-weg="${esc(it.id)}" style="min-height:28px;padding:0 4px;font-size:var(--t-xs)">verwijderen</button>` : ""}
         </div>
         ${it.verplaatst && it.bron === "agenda" ? `<p class="hint">Pas ook je echte agenda aan.</p>` : ""}
       </div>
@@ -2623,7 +2629,7 @@ async function viewDebrief(){
       <span class="t"><span class="lab">${lunaNaam()} denkt mee</span>Zal ik de rest van je planning lichter maken? Ik zie taken die beter op een andere dag passen.<span class="go">Bekijk mijn voorstel</span></span></button>` : ""}
     <details class="disclose mt5"><summary><span>Meer<span class="st">Alle stappen, het beginnetje, of later verder</span></span></summary><div class="in">
       ${b ? `${b.stappen.map(x => `<label class="checkline" style="margin:10px 0"><input type="checkbox"><span>${esc(x)}</span></label>`).join("")}
-        ${b.beginnetje ? `<textarea id="opzet" aria-label="Beginnetje" style="min-height:140px;font-size:15px">${esc(b.beginnetje)}</textarea>` : ""}
+        ${b.beginnetje ? `<textarea id="opzet" aria-label="Beginnetje" style="min-height:140px;font-size:var(--t-sm)">${esc(b.beginnetje)}</textarea>` : ""}
         <p class="xs muted">${b.bron === "ai" ? `Gemaakt door de AI van ${lunaNaam()}` : `Ingebouwde hulp van ${lunaNaam()}`}</p>` : ""}
       <div class="stack mt4"><button class="btn secondary" id="later">Nog te moe: plan het later in</button><button class="btn secondary" id="stop">Stoppen voor vandaag</button></div>
     </div></details>`;
@@ -2715,12 +2721,12 @@ function viewHistory(toonAlles = false){
       <div title="${c.mood ? "stemming: " + MOODS.find(m=>m.v===c.mood)?.l : ""}">${c.mood ? gezicht(c.mood) : ""}</div></div>`;
   }).join("");
   if (!S.list.length){
-    $app.innerHTML = `${demoBanner()}<h1>Geschiedenis</h1>${moment("Nog geen check-ins.", 60, "Na je eerste check-in zie je hier hoe je energie verloopt, en of dat met je cyclus samenhangt.")}
+    $app.innerHTML = `${demoBanner()}<h1>Terugblik</h1>${moment("Nog geen check-ins.", 60, "Na je eerste check-in zie je hier hoe je energie verloopt, en of dat met je cyclus samenhangt.")}
       <button class="btn" id="eerste">Eerste check-in invullen</button>`;
     document.getElementById("eerste").onclick = () => viewCheckin(today());
     return;
   }
-  $app.innerHTML = `${demoBanner()}<h1>Geschiedenis</h1>
+  $app.innerHTML = `${demoBanner()}<h1>Terugblik</h1>
     <div class="card"><b>Energie, laatste 4 weken</b>
       <div class="strip" role="img" aria-label="Energie per dag over de laatste 4 weken">${strip}</div>
       <div class="range-labels mt2"><span>${nlDate(days[0],{day:"numeric",month:"short"})}</span><span>vandaag</span></div>

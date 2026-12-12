@@ -5,19 +5,19 @@
   body{min-height:100vh}
   .midden{max-width:520px;margin:0 auto;padding:40px 20px 64px}
   .groot svg{width:150px;height:131px;display:block;margin:10px auto}
-  .bubble.groot{font-size:22px;text-align:center;margin:0 auto;max-width:440px}
+  .bubble.groot{font-size:var(--t-xl);text-align:center;margin:0 auto;max-width:440px}
   /* rust: Luna in een zacht ademende cirkel (eigen keyframe-naam, botst niet met style.css) */
   .rustcirkel{position:relative;width:240px;height:240px;margin:18px auto 4px;display:grid;place-items:center}
   .rustcirkel::before{content:"";position:absolute;inset:20px;border-radius:50%;background:var(--sage-soft);animation:rustAdemRing 10s ease-in-out infinite}
   .rustcirkel svg{position:relative;width:150px;height:131px}
   @keyframes rustAdemRing{0%,100%{transform:scale(.78);opacity:.55}40%{transform:scale(1);opacity:1}}
   .klok{font-family:var(--serif);font-size:72px;font-weight:400;line-height:1;text-align:center;letter-spacing:.5px;font-variant-numeric:tabular-nums;margin:6px 0 0}
-  .sub{font-size:14px;color:var(--muted);text-align:center;max-width:400px;margin:10px auto 0}
-  .debrief-taak{font-family:var(--serif);font-size:24px;line-height:1.25;margin:2px 0 0}
-  .eerste-stap{margin-top:14px;padding:12px 14px;background:var(--sage-soft);border-radius:12px;font-size:16px}
+  .sub{font-size:var(--t-sm);color:var(--muted);text-align:center;max-width:400px;margin:10px auto 0}
+  .debrief-taak{font-family:var(--serif);font-size:var(--t-xl);line-height:1.25;margin:2px 0 0}
+  .eerste-stap{margin-top:14px;padding:12px 14px;background:var(--sage-soft);border-radius:12px;font-size:var(--t-md)}
   .eerste-stap .eyebrow{color:#3D5A4D}
   .gevoel{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:18px}
-  .gevoel .muted{flex-basis:100%;text-align:center;font-size:14px}
+  .gevoel .muted{flex-basis:100%;text-align:center;font-size:var(--t-sm)}
   @media (prefers-reduced-motion:reduce){.rustcirkel::before{animation:none}}
 </style></head>
 <body><div class="midden" id="app"></div><script type="module" src="rust.js"></script></body></html>
