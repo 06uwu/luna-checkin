@@ -230,3 +230,23 @@ alter table public.notification_log
 -- waar komt de energie vandaan? (volledige check-in of de ochtendvraag)
 alter table public.checkins
   add column if not exists energy_source text check (energy_source in ('checkin','ochtend_klopt','ochtend_anders'));
+
+-- 12. AI-gebruik per testpersoon en suggesties na de pauze (16 dec 2026) --------------
+-- Iedereen heeft een eigen agent (eigen context en data), maar alle testpersonen delen 1 API-sleutel.
+-- Daglimiet per persoon (luna-chat: 30 chatberichten, 10 beginnetjes) en tokens bijhouden voor de kosten.
+create table if not exists public.ai_usage (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  day date not null,
+  kind text not null check (kind in ('chat','beginnetje')),
+  calls int not null default 0,
+  input_tokens int not null default 0,
+  output_tokens int not null default 0,
+  primary key (user_id, day, kind)
+);
+alter table public.ai_usage enable row level security;
+create policy "eigen ai-gebruik lezen" on public.ai_usage for select to authenticated using ((select auth.uid()) = user_id);
+-- luna_ai_tel(user, soort, max, ...): telt op en geeft false boven de daglimiet. Alleen de server mag hem aanroepen.
+alter table public.rest_sessions
+  add column if not exists suggesties_ok smallint,
+  add column if not exists suggesties_weg smallint,
+  add column if not exists suggesties_genegeerd smallint;

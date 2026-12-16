@@ -4,6 +4,35 @@
 //   Geen naam, geen dagboektekst.
 // - Zonder geheime sleutel ANTHROPIC_API_KEY antwoordt de functie {geen_ai:true}
 //   en gebruikt de app haar ingebouwde antwoorden.
+// - Daglimiet per gebruiker (16 dec): elke testpersoon heeft haar eigen agent (eigen context, eigen data),
+//   maar ze gebruiken allemaal dezelfde API-sleutel. Zodat niemand alles opmaakt: max. LUNA_MAX_CHAT
+//   chatberichten en LUNA_MAX_BEGIN beginnetjes per dag. Daarboven gebruikt Luna haar ingebouwde hulp.
+//   Tokens worden per persoon per dag bijgehouden in ai_usage (om de kosten te kunnen volgen).
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const URL_ = Deno.env.get("SUPABASE_URL")!;
+const SECRET = (() => { try { return JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}").default; } catch { return undefined; } })()
+  ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const admin = createClient(URL_, SECRET, { auth: { persistSession: false } });
+const MAX = { chat: Number(Deno.env.get("LUNA_MAX_CHAT") ?? 30), beginnetje: Number(Deno.env.get("LUNA_MAX_BEGIN") ?? 10) };
+
+// de login is al door het platform gecontroleerd (verify_jwt); hier lezen we alleen wie het is
+function gebruiker(req: Request): string | null {
+  try {
+    const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
+    const p = JSON.parse(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return p?.role === "authenticated" && typeof p.sub === "string" ? p.sub : null;
+  } catch { return null; }
+}
+async function magAI(uid: string | null, kind: "chat" | "beginnetje") {
+  if (!uid) return false;
+  const { data, error } = await admin.rpc("luna_ai_tel", { p_user: uid, p_kind: kind, p_max: MAX[kind] });
+  return !error && data === true;
+}
+async function telTokens(uid: string, kind: string, usage: any) {
+  if (!usage) return;
+  await admin.rpc("luna_ai_tel", { p_user: uid, p_kind: kind, p_max: 0, p_in: usage.input_tokens ?? 0, p_out: usage.output_tokens ?? 0, p_alleen_tokens: true });
+}
 
 const KLACHTEN = ["hoofdpijn","buikpijn","moe","rugpijn","misselijk","opgeblazen","gevoelige_borsten",
   "concentratie","prikkelbaar","somber","onrustig","huid","trek"];
@@ -54,7 +83,7 @@ async function vraagClaude(sleutel: string, system: string, messages: { role: "u
   if (!r.ok) throw new Error(`AI gaf fout ${r.status}`);
   const data = await r.json();
   const tekst: string = (data?.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("").trim();
-  return JSON.parse(tekst.slice(tekst.indexOf("{"), tekst.lastIndexOf("}") + 1));
+  return { uit: JSON.parse(tekst.slice(tekst.indexOf("{"), tekst.lastIndexOf("}") + 1)), usage: data?.usage };
 }
 
 Deno.serve(async (req) => {
@@ -66,12 +95,15 @@ Deno.serve(async (req) => {
 
   let body: any;
   try { body = await req.json(); } catch { return json({ fout: "ongeldige invoer" }, 400); }
+  const uid = gebruiker(req);
   if (body?.modus === "beginnetje") {
+    if (!(await magAI(uid, "beginnetje"))) return json({ geen_ai: true, reden: "daglimiet" });
     const taak = String(body?.taak ?? "").slice(0, 200), gebleven = String(body?.gebleven ?? "").slice(0, 600), volgende = String(body?.volgende ?? "").slice(0, 300);
     const tekst = String(body?.tekst ?? "").slice(-8000);
     if (!taak) return json({ fout: "geen taak" }, 400);
     try {
-      const uit = await vraagClaude(sleutel, BEGIN, [{ role: "user", content: `Taak: ${taak}\nSoort taak: ${String(body?.soort ?? "")}\nWaar ik gebleven was: ${gebleven || "(niet ingevuld)"}\nVolgende stap volgens mij: ${volgende || "(niet ingevuld)"}${tekst ? `\n\nStuk van mijn werk (zelf gedeeld):\n"""\n${tekst}\n"""` : ""}` }], 700);
+      const { uit, usage } = await vraagClaude(sleutel, BEGIN, [{ role: "user", content: `Taak: ${taak}\nSoort taak: ${String(body?.soort ?? "")}\nWaar ik gebleven was: ${gebleven || "(niet ingevuld)"}\nVolgende stap volgens mij: ${volgende || "(niet ingevuld)"}${tekst ? `\n\nStuk van mijn werk (zelf gedeeld):\n"""\n${tekst}\n"""` : ""}` }], 700);
+      await telTokens(uid!, "beginnetje", usage);
       return json({ stappen: (Array.isArray(uit.stappen) ? uit.stappen : []).map(String).slice(0, 5), beginnetje: String(uit.beginnetje ?? "").slice(0, 1200) });
     } catch (_e) { return json({ geen_ai: true }); }
   }
@@ -80,6 +112,7 @@ Deno.serve(async (req) => {
   const context = String(body?.context ?? "").slice(0, 1500);
   const eerder = Array.isArray(body?.geschiedenis) ? body.geschiedenis.slice(-8) : [];
 
+  if (!(await magAI(uid, "chat"))) return json({ geen_ai: true, reden: "daglimiet" });
   const messages: { role: "user" | "assistant"; content: string }[] = [];
   for (const m of eerder) {
     const role = m?.role === "luna" ? "assistant" : "user";
@@ -104,6 +137,7 @@ Deno.serve(async (req) => {
   if (!r.ok) return json({ geen_ai: true, reden: `AI gaf fout ${r.status}` });
 
   const data = await r.json();
+  await telTokens(uid!, "chat", data?.usage);
   const tekst: string = (data?.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("").trim();
   let uit: any = null;
   try { uit = JSON.parse(tekst.slice(tekst.indexOf("{"), tekst.lastIndexOf("}") + 1)); } catch { uit = null; }
