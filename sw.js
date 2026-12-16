@@ -10,6 +10,7 @@ self.addEventListener("push", (e) => {
   e.waitUntil(self.registration.showNotification(d.title || "Luna 🌙", {
     body: d.body || "Tijd voor je check-in.", icon: "icon-192.png", badge: "icon-192.png",
     tag: d.tag || "luna", data: { url: d.url || "./", antwoord: d.antwoord || null },
+    vibrate: d.vibrate || [200, 100, 200], renotify: true, requireInteraction: !!d.blijf,   // trillen; je rustmoment blijft staan tot je reageert
     ...(Array.isArray(d.actions) && d.actions.length ? { actions: d.actions.slice(0, 2) } : {}),
   }));
 });

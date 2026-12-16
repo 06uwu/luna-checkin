@@ -547,6 +547,8 @@
   @media (prefers-reduced-motion:reduce){
     *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
   }
+  .nogmoe{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 8px}
+  .nogmoe .textbtn{padding:8px 2px}
 </style>
 </head>
 <body>
@@ -2652,7 +2654,7 @@ function viewRustTimer(){
       <p class="bubble">Rust maar. Ik hou <b>${esc(s.taak)}</b> vast en maak een beginnetje.</p>
       <div class="adem">${mascotSVG(5)}</div>
       <div class="klok" id="klok" role="timer" aria-live="off">–</div>
-      <p class="sub">Laptop dicht, even niets op een scherm. Adem mee met de cirkel: in als hij groeit, uit als hij krimpt.${DEMO ? "" : " Je krijgt een melding als het klaar is."}</p>
+      <p class="sub">Laptop dicht, even niets op een scherm. Doe iets anders: loop een rondje, pak wat te drinken of kijk naar buiten.${DEMO ? "" : " Als je rust klaar is, trilt je telefoon (en je horloge, als je dat draagt)."}</p>
       <details class="disclose"><summary><span>Iets onthouden voor straks?<span class="st">Hoeft niet</span></span></summary><div class="in">
         <label class="field mt0" for="tk">Waar was je mee bezig?</label><input id="tk" type="text" value="${esc(s.taak)}">
         <label class="field" for="gb">Waar was je gebleven?</label><textarea id="gb" style="min-height:64px" placeholder="Bijv. halverwege de inleiding">${esc(s.gebleven)}</textarea>
@@ -2701,12 +2703,12 @@ async function viewDebrief(){
       ${[["Nog moe",25],["Oké",55],["Fris",85]].map(([e,v]) => `<button class="chip" data-e="${v}" aria-pressed="false">${e}</button>`).join("")}</div>
     ${lichterVoorstellen(true).length ? `<button class="card cyaan tipcard mt4" id="lichter"><span class="av">${mascotSVG(30, mijnLuna(), "moe")}</span>
       <span class="t"><span class="lab">${lunaNaam()} denkt mee</span>Zal ik de rest van je planning lichter maken? Ik zie taken die beter op een andere dag passen.<span class="go">Bekijk mijn voorstel</span></span></button>` : ""}
-    <details class="disclose mt5"><summary><span>Meer<span class="st">Alle stappen, het beginnetje, of later verder</span></span></summary><div class="in">
+    <div class="nogmoe mt4"><span class="muted">Nog te moe?</span><button class="textbtn" id="later">Later verder</button><span class="muted" aria-hidden="true">·</span><button class="textbtn" id="stop">Stoppen voor vandaag</button></div>
+    ${b ? `<details class="disclose mt4"><summary><span>Alle stappen en het beginnetje<span class="st">Wat ${lunaNaam()} tijdens je rust maakte</span></span></summary><div class="in">
       ${b ? `${b.stappen.map(x => `<label class="checkline" style="margin:10px 0"><input type="checkbox"><span>${esc(x)}</span></label>`).join("")}
         ${b.beginnetje ? `<textarea id="opzet" aria-label="Beginnetje" style="min-height:140px;font-size:var(--t-sm)">${esc(b.beginnetje)}</textarea>` : ""}
         <p class="xs muted">${b.bron === "ai" ? `Gemaakt door de AI van ${lunaNaam()}` : `Ingebouwde hulp van ${lunaNaam()}`}</p>` : ""}
-      <div class="stack mt4"><button class="btn secondary" id="later">Nog te moe: plan het later in</button><button class="btn secondary" id="stop">Stoppen voor vandaag</button></div>
-    </div></details>`;
+    </div></details>` : ""}`;
   document.getElementById("lichter")?.addEventListener("click", () => viewLichter(() => viewDebrief()));
   $app.querySelectorAll("[data-e]").forEach(k => k.onclick = () => { energie = +k.dataset.e; $app.querySelectorAll("[data-e]").forEach(x => { x.classList.toggle("sel", x === k); x.setAttribute("aria-pressed", x === k); }); });
   const klaar = async (uitkomst) => {

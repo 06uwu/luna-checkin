@@ -104,7 +104,9 @@ async function stuur(userId: string, kind: string, laag: boolean, extraUrl = "",
     ? { title: o.titel, body: o.tekst, url, tag: "luna-ochtend",
         actions: [{ action: "klopt", title: "Klopt" }, { action: "anders", title: "Anders" }],
         antwoord: { api: FUNC_URL, n: log?.id, code: o.code } }
-    : { title: TEKST[sleutel][0], body: TEKST[sleutel][1], url, tag: "luna-checkin" };
+    : kind === "rust"   // rustmoment klaar: langer trillen (ook op je horloge via je telefoon) en blijven staan tot je reageert
+      ? { title: TEKST.rust[0], body: TEKST.rust[1], url, tag: "luna-rust", vibrate: [300, 150, 300, 150, 300], blijf: true }
+      : { title: TEKST[sleutel][0], body: TEKST[sleutel][1], url, tag: "luna-checkin" };
   let best = 0;
   for (const s of subs) {
     let status = 0;
