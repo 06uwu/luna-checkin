@@ -133,6 +133,8 @@
   .choice .face{width:30px;height:30px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round}
   .choice .lbl{font-size:var(--t-xs);color:var(--muted);font-weight:500;line-height:1.2}
   .choice.sel{border-color:var(--ink);background:var(--ink);color:#fff}
+  .choice.keuze{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:72px}
+  .choice.keuze .t{font-weight:600}
   .choice.sel .lbl{color:#D9D3E2}
   .choice .radio{width:20px;height:20px;border-radius:50%;border:1.5px solid var(--line-strong);flex:none;position:relative}
   .choice.sel .radio{border-color:#fff}
@@ -665,6 +667,14 @@ const db = {
     if (DEMO) return { verzonden:0 };
     const { data, error } = await sb.functions.invoke("luna-herinneringen", { body:{ actie:"test" } }); if (error) throw error; return data;
   },
+  async ochtendAntwoord(id, antwoord, energie){       // ochtendvraag: wat iemand antwoordde (voor het onderzoek)
+    if (DEMO || !id) return;
+    await sb.from("notification_log").update({ answer:antwoord, answered_energy:energie, answered_at:new Date().toISOString(), answer_token:null }).eq("id", id).is("answer", null);
+  },
+  async testOchtend(){
+    if (DEMO) return { verzonden:0 };
+    const { data, error } = await sb.functions.invoke("luna-herinneringen", { body:{ actie:"test_ochtend" } }); if (error) throw error; return data;
+  },
   async logOpen(id){ if (DEMO || !id) return; await sb.from("notification_log").update({ opened_at:new Date().toISOString() }).eq("id", id).is("opened_at", null); },
   planningEvent(uid, row){                       // logboek zonder titels; fouten mogen de app niet storen
     if (DEMO){ const all = LS.get("planning_log", []); all.push({ ...row, created_at:new Date().toISOString() }); LS.set("planning_log", all.slice(-300)); return; }
@@ -699,8 +709,9 @@ const db = {
   },
   async saveCheckin(uid, row){
     if (DEMO){
+      const oud = LS.get("checkins", []).find(c => c.date === row.date) || {};
       const all = LS.get("checkins", []).filter(c => c.date !== row.date);
-      all.push({...row, user_id:uid, created_at:new Date().toISOString()}); LS.set("checkins", all); return;
+      all.push({...oud, ...row, user_id:uid, created_at:oud.created_at || new Date().toISOString()}); LS.set("checkins", all); return;
     }
     const { error } = await sb.from("checkins").upsert({ ...row, user_id:uid }, { onConflict:"user_id,date" });
     if (error) throw error;
@@ -1373,12 +1384,16 @@ async function start(){
   S.user = await db.user();
   // geopend via een herinnering? (?n=<id>&start=checkin|snel)
   const q = new URLSearchParams(location.search), nId = q.get("n"), startMet = q.get("start"), rustId = q.get("rust");
+  const gok = q.get("v"), isTest = q.get("test") === "1";
   if (nId || startMet || rustId) history.replaceState(null, "", location.pathname);
   if ("serviceWorker" in navigator && !DEMO) navigator.serviceWorker.register("sw.js").catch(()=>{});
   await route();
   if (S.user && nId) db.logOpen(+nId).catch(()=>{});
   if (S.user && S.profile && (rustId || (RUST.get() && RUST.get().ends <= Date.now()))) return RUST.get() ? viewDebrief() : viewLaptopKlaar();
-  if (S.user && S.profile && startMet && !S.list.some(c => c.date === today())) viewCheckin(today(), null, { snel: startMet === "snel" });
+  const vr = S.list.find(c => c.date === today());
+  if (S.user && S.profile && startMet === "energie" && (!vr || alleenOchtend(vr) || isTest))
+    return viewOchtend(gok == null ? null : Number(gok), nId ? +nId : null, isTest);
+  if (S.user && S.profile && startMet && startMet !== "energie" && (!vr || alleenOchtend(vr))) viewCheckin(today(), vr || null, { snel: startMet === "snel" });
 }
 async function route(){
   if (!S.user) return viewAuth();
@@ -1500,7 +1515,9 @@ function viewHome(){
   const energy = done?.energy ?? (laag ? 35 : 62);
   const lichter = lichterVoorstellen(laag || (done && done.energy < 40));
   const p = typeof phaseInfo === "function" ? phaseInfo() : null;
-  const zin = done ? `Je check-in van vandaag staat erin. Dankjewel.`
+  const alleenE = done && alleenOchtend(done);
+  const zin = alleenE ? `Je energie van vanochtend staat erin. Vanavond kan je de rest aanvullen, en je energie nog aanpassen.`
+    : done ? `Je check-in van vandaag staat erin. Dankjewel.`
     : laag ? `Zware dag? Alleen je energie invullen is vandaag ook genoeg.`
     : `Hoe was je dag? Je check-in kost ongeveer een minuut.`;
   $app.innerHTML = `${demoBanner()}
@@ -1512,7 +1529,7 @@ function viewHome(){
       : `<div class="dag">Nog geen cyclusdag bekend.</div><button class="textbtn" id="naarprofiel">Vul je laatste menstruatie in</button>`}</div>
     <p class="home-zin">${esc(zin)}</p>
     <div class="actieblok">
-      ${done ? `<button id="edit"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="11" y="8" width="26" height="33" rx="4"/><path d="M18 8v-2h12v2M17 20l4 4 9-9M17 31h14"/></svg>Aanpassen<span class="sub">check-in staat erin</span></button>`
+      ${done ? `<button id="edit"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="11" y="8" width="26" height="33" rx="4"/><path d="M18 8v-2h12v2M17 20l4 4 9-9M17 31h14"/></svg>${alleenE ? "Aanvullen" : "Aanpassen"}<span class="sub">${alleenE ? "energie staat erin" : "check-in staat erin"}</span></button>`
         : laag ? `<button id="snel"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="11" y="8" width="26" height="33" rx="4"/><path d="M18 8v-2h12v2M17 22h14M17 30h8"/></svg>Check-in<span class="sub">alleen energie</span></button>`
         : `<button id="go"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="11" y="8" width="26" height="33" rx="4"/><path d="M18 8v-2h12v2M17 20h14M17 27h14M17 34h8"/></svg>Check-in<span class="sub">± 1 minuut</span></button>`}
       <button id="rust"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 20h24v9a10 10 0 0 1-10 10h-4a10 10 0 0 1-10-10Z"/><path d="M34 23h3a4 4 0 0 1 0 8h-3M18 9c-2 3 2 5 0 8M25 9c-2 3 2 5 0 8"/></svg>${RUST.get() ? "Rust loopt" : "Even rusten"}<span class="sub">${RUST.get() ? "tik om te zien" : "één tik"}</span></button>
@@ -1532,7 +1549,7 @@ function viewHome(){
       <div class="item"><span class="k">Totaal ingevuld</span><span class="v">${S.list.length}</span></div>
     </div>
     ${!S.profile?.reminder_on && !LS.get("herinnering_weg", false) ? `<div class="card mt5"><b>Seintje als je het vergeet?</b>
-      <p class="small muted mt0">Eén keer per dag, alleen als je nog niet hebt ingevuld. Na een week niet invullen stop ik vanzelf.</p>
+      <p class="small muted mt0">'s Avonds als je nog niet hebt ingevuld, en als je wilt 's ochtends een vraag van 1 tik over je energie. Na een week niet invullen stop ik vanzelf.</p>
       <div class="row mt3"><button class="btn secondary sm" id="herin">Instellen</button><button class="textbtn" id="herinweg">Nee, dank je</button></div></div>` : ""}`;
   document.getElementById("go")?.addEventListener("click", () => viewCheckin(t));
   document.getElementById("go2")?.addEventListener("click", () => viewCheckin(t));
@@ -1787,7 +1804,7 @@ function viewCheckin(date, existing=null, opts={}){
       period: r.period === null || r.period === undefined ? null : !!r.period, flow:r.period?r.flow:null,
       notes, skipped: opts.snel ? [...new Set([...r.skipped, "snel", "mood","sleep","period","symptoms","work","journal"])] : r.skipped,
       symptoms:r.symptoms, work_today:r.work_today, journal:(r.journal||"").trim() || null,
-      yesterday_check:r.yesterday_check ?? null, cycle_day:cycleDayOn(date, S.profile, tmpList),
+      yesterday_check:r.yesterday_check ?? null, cycle_day:cycleDayOn(date, S.profile, tmpList), energy_source:"checkin",
       duration_seconds: Math.round((Date.now()-t0)/1000) + (existing?.duration_seconds ?? 0)
     };
     try{
@@ -2002,6 +2019,47 @@ async function viewChat(){
 }
 
 /* ---------- 5d. Herinneringen ---------- */
+/* ---------- 5d. Ochtendvraag: "Klopt mijn gok voor vandaag?" (geopend vanuit een melding) ----------
+   Alleen energie, in een paar seconden. Op Android kan "Klopt" al in de melding zelf (zie sw.js);
+   op een iPhone hebben web-meldingen geen knoppen, dan kom je hier. */
+const ENERGIE_KEUZES = [
+  { v:82, l:"Veel energie", s:"ik kan de dag aan" }, { v:60, l:"Redelijk", s:"gewoon oké" },
+  { v:38, l:"Weinig", s:"het gaat wat zwaar" },      { v:15, l:"Bijna leeg", s:"ik ben echt moe" }];
+const energieWoord = v => v >= 70 ? "veel energie" : v >= 50 ? "redelijk wat energie" : v >= 30 ? "weinig energie" : "een bijna lege batterij";
+const alleenOchtend = c => !!c && String(c.energy_source || "").startsWith("ochtend") && c.mood == null;
+function viewOchtend(gok = null, nId = null, test = false){
+  setTabs(false);
+  const t = today();
+  if (gok == null || isNaN(gok)) gok = energieVoorspelling(t).waarde;
+  $app.innerHTML = `${demoBanner()}
+    ${topbar("back", "Naar Vandaag")}
+    ${mascot(`Ik denk dat je vandaag <b>${energieWoord(gok)}</b> hebt. Klopt dat?`, gok)}
+    <button class="btn" id="klopt">Klopt</button>
+    <p class="field mt5" id="andersl">Nee, het is eerder:</p>
+    <div class="choices two" role="group" aria-labelledby="andersl">${ENERGIE_KEUZES.map(k =>
+      `<button class="choice keuze" data-v="${k.v}"><span class="t">${k.l}</span><span class="lbl">${k.s}</span></button>`).join("")}</div>
+    <p class="hint center mt4">Loopt je dag anders? Vanavond kan je het nog aanpassen.</p>`;
+  document.getElementById("back").onclick = () => { S.tab = "home"; route(); };
+  const knoppen = () => $app.querySelectorAll("#klopt, .keuze");
+  async function bewaar(energie, antwoord){
+    knoppen().forEach(b => b.disabled = true);
+    try{
+      if (!test) await db.saveCheckin(S.user.id, { date:t, energy:energie, energy_source: antwoord === "klopt" ? "ochtend_klopt" : "ochtend_anders",
+        cycle_day: cycleDayOn(t, S.profile, S.list) });
+      await db.ochtendAntwoord(nId, antwoord, energie).catch(()=>{});
+      await loadData();
+      $app.innerHTML = `${demoBanner()}${moment(test ? "Zo werkt de ochtendvraag. Dit was een test, er is niets opgeslagen." : "Dank je, genoteerd. 💛", energie,
+          test ? "" : "Loopt je dag anders? Vanavond kan je je energie nog aanpassen.")}
+        <button class="btn" id="home">Naar Vandaag</button>
+        ${test ? "" : `<div class="footlinks"><button class="textbtn" id="heel">Toch meteen de hele check-in doen</button></div>`}`;
+      document.getElementById("home").onclick = () => { S.tab = "home"; route(); };
+      document.getElementById("heel")?.addEventListener("click", () => viewCheckin(t, S.list.find(c => c.date === t) || null));
+    }catch(e){ knoppen().forEach(b => b.disabled = false); toast("Opslaan mislukt: " + (e.message || e)); }
+  }
+  document.getElementById("klopt").onclick = () => bewaar(gok, "klopt");
+  $app.querySelectorAll(".keuze").forEach(b => b.onclick = () => bewaar(+b.dataset.v, "anders"));
+}
+
 const pushKan = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 const isThuisscherm = () => window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true;
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -2011,6 +2069,8 @@ function viewReminders(terug = "mydata"){
   const p = S.profile || {};
   const aan = !!p.reminder_on;
   const tijd = p.reminder_time || "21:00", modus = p.low_energy_mode || "auto";
+  const ochtendTijd = p.morning_time || "08:00";
+  let ochtend = aan ? !!p.morning_on : true;           // nieuw aanzetten: ochtendvraag staat standaard aan
   const kan = pushKan(), thuis = isThuisscherm();
   const uitleg = !kan || (isIOS() && !thuis)
     ? `<div class="note warn"><b>Eerst Luna op je beginscherm zetten.</b> Op een iPhone kan een web-app alleen meldingen sturen vanaf het beginscherm:
@@ -2021,20 +2081,30 @@ function viewReminders(terug = "mydata"){
     ${mascot(aan ? "Ik geef je een seintje als je het vergeet." : "Zal ik je een seintje geven als je het vergeet?", 70)}
     ${uitleg}
     <div class="card">
-      <label class="field mt0" for="tijd">Hoe laat?</label><input id="tijd" type="time" value="${esc(tijd)}" step="3600" aria-describedby="tijdh">
+      <b>Avondherinnering voor je check-in</b>
+      <label class="field" for="tijd">Hoe laat?</label><input id="tijd" type="time" value="${esc(tijd)}" step="3600" aria-describedby="tijdh">
       <p class="hint" id="tijdh">Kies een moment waarop je meestal even rustig zit, bijvoorbeeld na het avondeten.</p>
       <label class="field" id="lem">Laag-energie-modus</label>
       <div class="chips" role="group" aria-labelledby="lem">${[["auto","Automatisch"],["aan","Altijd"],["uit","Nooit"]].map(([v,l]) => `<button class="chip ${modus===v?"sel":""}" data-m="${v}" aria-pressed="${modus===v}">${l}</button>`).join("")}</div>
       <p class="hint">Automatisch = als je energie laag was, of rond je menstruatie.</p>
+    </div>
+    <div class="card">
+      <b>Ochtendvraag over je energie</b>
+      <p class="small muted mt0">'s Ochtends doe ik een gok: "Ik denk dat je vandaag weinig energie hebt. Klopt dat?" Met 1 tik ben je klaar, en ik kan je dag dan beter plannen.</p>
+      <div class="chips mt3" role="group" aria-label="Ochtendvraag">${[["aan","Aan"],["uit","Uit"]].map(([v,l]) => `<button class="chip ${(ochtend ? "aan" : "uit")===v?"sel":""}" data-o="${v}" aria-pressed="${(ochtend ? "aan" : "uit")===v}">${l}</button>`).join("")}</div>
+      <label class="field" for="otijd">Hoe laat?</label><input id="otijd" type="time" value="${esc(ochtendTijd)}" step="3600" aria-describedby="otijdh">
+      <p class="hint" id="otijdh">Kies een moment voor je begint met werken.</p>
       <p class="error hidden" id="err" role="alert"></p>
     </div>
     ${aan ? `<button class="btn" id="opslaan">Opslaan</button>
-             <div class="footlinks"><button class="textbtn" id="test">Stuur een testmelding</button><button class="textbtn danger" id="uit">Herinneringen uitzetten</button></div>`
+             <div class="footlinks"><button class="textbtn" id="test">Stuur een testmelding</button><button class="textbtn" id="testo">Probeer de ochtendvraag</button><button class="textbtn danger" id="uit">Herinneringen uitzetten</button></div>`
           : `<button class="btn" id="aan" ${(!kan || (isIOS() && !thuis)) && !DEMO ? "disabled" : ""}>Herinneringen aanzetten</button>`}
     <details class="disclose mt5" ${aan ? "" : "open"}><summary><span>Zo werken mijn herinneringen</span></summary><div class="in">
       <ul class="small plain mt0">
-        <li>Hooguit <b>één keer per dag</b>, op het tijdstip dat jij kiest.</li>
-        <li><b>Nooit</b> als je je check-in al hebt ingevuld.</li>
+        <li>Hooguit <b>twee meldingen per dag</b>: 's ochtends de ochtendvraag (als die aan staat) en 's avonds je check-in, op de tijden die jij kiest.</li>
+        <li><b>Nooit</b> als je je check-in al hebt ingevuld. Heb je 's ochtends alleen je energie gegeven? Dan vraag ik 's avonds of je de rest wilt aanvullen.</li>
+        <li>Reageer je 2 ochtenden niet op de ochtendvraag? Dan stop ik ermee tot je zelf weer iets invult.</li>
+        <li>In de melding staat nooit iets over je menstruatie of klachten, want iedereen kan je vergrendelscherm zien.</li>
         <li>Mis je een paar dagen? Dan vraag ik het <b>om de dag</b>, zonder schuldgevoel. Na een week stop ik vanzelf.</li>
         <li>Op zware dagen (laag-energie-modus) vraag ik minder: alleen je energie is dan ook genoeg.</li>
       </ul>
@@ -2044,10 +2114,12 @@ function viewReminders(terug = "mydata"){
       <p class="small muted mt0">Werkt altijd, ook zonder meldingen: ik maak een dagelijkse afspraak met een wekker die je in je agenda zet.</p>
       <button class="btn secondary sm mt3" id="ics">Herinnering voor mijn agenda (.ics)</button></div>`;
   let gekozen = modus;
+  $app.querySelectorAll(".chip[data-o]").forEach(b => b.onclick = () => { ochtend = b.dataset.o === "aan"; $app.querySelectorAll(".chip[data-o]").forEach(x => { x.classList.toggle("sel", x === b); x.setAttribute("aria-pressed", x === b); }); });
   document.getElementById("back").onclick = () => { S.tab = terug; route(); };
   $app.querySelectorAll(".chip[data-m]").forEach(b => b.onclick = () => { gekozen = b.dataset.m; $app.querySelectorAll(".chip[data-m]").forEach(x => { x.classList.toggle("sel", x === b); x.setAttribute("aria-pressed", x === b); }); });
   const fout = m => { const e = document.getElementById("err"); e.textContent = m; e.classList.remove("hidden"); };
-  const instellingen = () => ({ reminder_time: (document.getElementById("tijd").value || "21:00").slice(0,2) + ":00", low_energy_mode: gekozen });
+  const instellingen = () => ({ reminder_time: (document.getElementById("tijd").value || "21:00").slice(0,2) + ":00", low_energy_mode: gekozen,
+    morning_on: ochtend, morning_time: (document.getElementById("otijd").value || "08:00").slice(0,2) + ":00" });
   document.getElementById("aan")?.addEventListener("click", async () => {
     const b = document.getElementById("aan"); b.disabled = true; b.textContent = "Even geduld…";
     try{
@@ -2067,8 +2139,10 @@ function viewReminders(terug = "mydata"){
     try{ await db.saveProfile(S.user.id, instellingen()); await loadData(); toast("Opgeslagen"); }catch(e){ fout(e.message); } });
   document.getElementById("test")?.addEventListener("click", async () => {
     try{ const r = await db.testPush(); toast(r?.verzonden ? "Testmelding verstuurd" : "Geen telefoon gekoppeld. Zet herinneringen opnieuw aan."); }catch(e){ fout(e.message); } });
+  document.getElementById("testo")?.addEventListener("click", async () => {
+    try{ const r = await db.testOchtend(); toast(r?.verzonden ? "Ochtendvraag verstuurd. Kijk op je telefoon." : "Geen telefoon gekoppeld. Zet herinneringen opnieuw aan."); }catch(e){ fout(e.message); } });
   document.getElementById("uit")?.addEventListener("click", async () => {
-    try{ await db.removePushSubs(S.user.id); await db.saveProfile(S.user.id, { reminder_on:false });
+    try{ await db.removePushSubs(S.user.id); await db.saveProfile(S.user.id, { reminder_on:false, morning_on:false });
       try{ const reg = await navigator.serviceWorker?.getRegistration(); const s = await reg?.pushManager.getSubscription(); await s?.unsubscribe(); }catch{}
       await loadData(); toast("Herinneringen staan uit"); viewReminders(terug); }catch(e){ fout(e.message); } });
   document.getElementById("ics").onclick = () => {
@@ -2756,7 +2830,7 @@ function viewMyData(){
     <p class="lead">Jouw gegevens zijn van jou. Hier zie je wat er bewaard wordt en kun je alles downloaden of verwijderen.</p>
     <div class="rows">
       <button class="rowlink" id="mijnluna"><span class="ic">${mascotSVG(70)}</span><span><span class="tt">Jouw ${lunaNaam()}</span><span class="st">Naam, kleur en accessoire</span></span>${ICON.verder}</button>
-      <button class="rowlink" id="herin"><span class="ic">${ICON.bel}</span><span><span class="tt">Herinneringen</span><span class="st">${S.profile?.reminder_on ? `Aan, rond ${esc(S.profile.reminder_time)}` : "Uit"}</span></span>${ICON.verder}</button>
+      <button class="rowlink" id="herin"><span class="ic">${ICON.bel}</span><span><span class="tt">Herinneringen</span><span class="st">${S.profile?.reminder_on ? `Aan, rond ${esc(S.profile.reminder_time)}${S.profile.morning_on ? ` en ochtendvraag rond ${esc(S.profile.morning_time || "08:00")}` : ""}` : "Uit"}</span></span>${ICON.verder}</button>
     </div>
     <h2>Mijn profiel</h2>
     <div class="card">

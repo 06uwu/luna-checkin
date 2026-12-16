@@ -211,3 +211,22 @@ alter table public.rest_sessions add column if not exists tabs_vastgehouden int;
 create table if not exists public.laptop_events (id bigint generated always as identity primary key,
   user_id uuid not null references auth.users(id) on delete cascade, created_at timestamptz not null default now(),
   kind text not null check (kind in ('seintje','seintje_rust','seintje_later','seintje_weg','pauze')), active_minutes int);
+
+-- 11. Ochtendvraag over je energie (16 dec 2026) -----------------------------------
+-- 's Ochtends: "Klopt mijn gok voor vandaag?" met Klopt / Anders. Klopt kan vanuit de melding zelf
+-- (eenmalige code per melding), Anders opent een klein scherm met 4 keuzes.
+alter table public.profiles
+  add column if not exists morning_on boolean not null default false,
+  add column if not exists morning_time text not null default '08:00' check (morning_time ~ '^[0-2][0-9]:[0-5][0-9]$');
+alter table public.notification_log drop constraint if exists notification_log_kind_check;
+alter table public.notification_log add constraint notification_log_kind_check
+  check (kind in ('dagelijks','terugkom','laatste','test','rust','ochtend','aanvullen'));
+alter table public.notification_log
+  add column if not exists predicted_energy int check (predicted_energy between 0 and 100),   -- de gok van Luna
+  add column if not exists answer text check (answer in ('klopt','anders')),                  -- leeg = genegeerd
+  add column if not exists answered_energy int check (answered_energy between 0 and 100),
+  add column if not exists answered_at timestamptz,
+  add column if not exists answer_token text;                                                 -- eenmalig, wordt gewist na antwoord
+-- waar komt de energie vandaan? (volledige check-in of de ochtendvraag)
+alter table public.checkins
+  add column if not exists energy_source text check (energy_source in ('checkin','ochtend_klopt','ochtend_anders'));
