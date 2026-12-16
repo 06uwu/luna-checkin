@@ -547,6 +547,7 @@
   @media (prefers-reduced-motion:reduce){
     *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
   }
+  .chips.duur{justify-content:center;margin:4px 0 10px}
   .nogmoe{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 8px}
   .nogmoe .textbtn{padding:8px 2px}
 </style>
@@ -2638,6 +2639,7 @@ async function maakBeginnetje(sessie){
   return b;
 }
 let rustTik = null;
+const RUST_KEUZES = [6, 11, 21];
 function viewRustTimer(){
   setTabs(false);
   const s = RUST.get(); if (!s) return route();
@@ -2654,6 +2656,7 @@ function viewRustTimer(){
       <p class="bubble">Rust maar. Ik hou <b>${esc(s.taak)}</b> vast en maak een beginnetje.</p>
       <div class="adem">${mascotSVG(5)}</div>
       <div class="klok" id="klok" role="timer" aria-live="off">–</div>
+      <div class="chips duur" role="group" aria-label="Hoe lang wil je rusten?">${RUST_KEUZES.map(m => `<button class="chip ${s.minuten === m ? "sel" : ""}" data-duur="${m}" aria-pressed="${s.minuten === m}">${m} min</button>`).join("")}</div>
       <p class="sub">Laptop dicht, even niets op een scherm. Doe iets anders: loop een rondje, pak wat te drinken of kijk naar buiten.${DEMO ? "" : " Als je rust klaar is, trilt je telefoon (en je horloge, als je dat draagt)."}</p>
       <details class="disclose"><summary><span>Iets onthouden voor straks?<span class="st">Hoeft niet</span></span></summary><div class="in">
         <label class="field mt0" for="tk">Waar was je mee bezig?</label><input id="tk" type="text" value="${esc(s.taak)}">
@@ -2676,6 +2679,14 @@ function viewRustTimer(){
     try { const v = await leesBestand(f); const nu = RUST.get();
       bewaar({ tekst: v.slice(-20000), tekstSoort:"bestand", ...(nu?.taak === "Mijn werk" ? { taak: f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " "), soort: soortVan(f.name) } : {}) }); toast(`${mijnLuna().naam} leest mee`); viewRustTimer(); }
     catch(err){ const el = document.getElementById("bestfout"); el.textContent = err.message; el.classList.remove("hidden"); } });
+  // zelf de tijd kiezen: 6, 11 of 21 minuten, gerekend vanaf het begin van je rust
+  $app.querySelectorAll("[data-duur]").forEach(k => k.onclick = async () => {
+    const m = +k.dataset.duur, nu = RUST.get(); if (!nu) return;
+    nu.minuten = m; nu.ends = Math.max(Date.now() + 1000, nu.start + m * 60e3); RUST.set(nu);
+    try{ await db.eindRust(nu.id, { planned_minutes:m, ends_at:new Date(nu.ends).toISOString() }); }catch{}
+    $app.querySelectorAll("[data-duur]").forEach(x => { x.classList.toggle("sel", x === k); x.setAttribute("aria-pressed", x === k); });
+    tik();
+  });
   document.getElementById("terug").onclick = () => { clearInterval(rustTik); viewDebrief(); };
   document.getElementById("annuleer").onclick = async () => { clearInterval(rustTik); try{ await db.eindRust(s.id, { ended_at:new Date().toISOString() }); }catch{} RUST.set(null); route(); };
   tik(); rustTik = setInterval(tik, 1000);
