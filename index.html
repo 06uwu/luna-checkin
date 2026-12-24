@@ -567,6 +567,9 @@
   .applescore input{width:84px}
   .koppelcode{font-family:ui-monospace,Menlo,monospace;font-size:15px;background:var(--blauw-soft);border-radius:12px;padding:12px;word-break:break-all;user-select:all}
   .stappen{padding-left:20px;margin:8px 0 0} .stappen li{margin:4px 0}
+  .ritme .hist-item{grid-template-columns:76px 1fr;gap:10px} .ritme .hist-item>div{min-width:0} .ritme .hist-item>div:empty{display:none}
+  .ritme .hist-sub{white-space:normal;display:block;line-height:1.4}
+  .slaapstrip div{background:var(--blauw-2);border-radius:4px 4px 0 0;flex:1}
 </style>
 </head>
 <body>
@@ -575,7 +578,7 @@
   <button data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14.5A8 8 0 0 1 9.5 5a8 8 0 1 0 9.5 9.5Z"/></svg><span class="tl">Vandaag</span></button>
   <button data-tab="chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a7.5 7.5 0 0 1-11 6.6L4 20l1.4-4.5A7.5 7.5 0 1 1 20 12Z"/></svg><span class="tl">Luna</span></button>
   <button data-tab="planning"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span class="tl">Planning</span></button>
-  <button data-tab="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M5 15l4-5 4 3 6-7"/></svg><span class="tl">Terugblik</span></button>
+  <button data-tab="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16"/><path d="M5 15l4-5 4 3 6-7"/></svg><span class="tl">Ritme</span></button>
   <button data-tab="mydata"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg><span class="tl">Mijn data</span></button>
 </div></nav>
 
@@ -2927,7 +2930,57 @@ function planVoorstellen(voorsp, items){
   return uit.filter(x => !weg[x.key]).slice(0, 4);
 }
 
-/* ---------- 6. Geschiedenis ---------- */
+/* ---------- 6. Jouw ritme: vooruitkijken (energie, klachten, slaap) en terugkijken ---------- */
+/* klachten voorspellen uit je EIGEN check-ins: welke klachten had je eerder rond dezelfde cyclusdag (±2)?
+   Pas vanaf 3 vergelijkbare dagen, en alleen klachten die op minstens 40% van die dagen voorkwamen. */
+function klachtenVerwacht(date){
+  const f = faseOp(date); if (!f) return [];
+  const buren = S.list.filter(c => c.date < today() && Array.isArray(c.symptoms)).filter(c => { const g = faseOp(c.date); return g && Math.abs(g.cd - f.cd) <= 2; });
+  if (buren.length < 3) return [];
+  const tel = {}; buren.forEach(c => c.symptoms.forEach(k => { tel[k] = (tel[k] || 0) + 1; }));
+  return Object.entries(tel).filter(([,n]) => n / buren.length >= 0.4).sort((a,b) => b[1] - a[1]).slice(0, 3)
+    .map(([k]) => (SYMPTOMS.find(x => x[0] === k) || [k, k])[1].toLowerCase());
+}
+function ritmeVooruit(){
+  const reeks = voorspellingReeks(today(), 7);
+  const dagNaam = (d, k) => k === 0 ? "Vandaag" : k === 1 ? "Morgen" : nlDate(d, { weekday:"short", day:"numeric" });
+  const zeker = reeks.find(v => !v.ingevuld && v.f)?.zeker;
+  const rijen = reeks.map((v, k) => {
+    const kl = klachtenVerwacht(v.datum);
+    const slaap = k === 0 && v.slaap && !v.ingevuld ? `<div class="hist-sub">met je slaap van vannacht: ${v.slaap.delta > 0 ? "+" : ""}${v.slaap.delta}</div>` : "";
+    return `<div class="hist-item">
+      <div class="hist-date">${esc(dagNaam(v.datum, k))}<span>${v.f ? `dag ${v.f.cd}` : ""}</span></div>
+      <div><div class="meter" style="display:flex;align-items:center;gap:10px"><div class="bar" style="flex:1"><b style="width:${v.waarde}%"></b></div><span class="small" style="min-width:22px;text-align:right">${v.waarde}</span></div>
+        <div class="hist-sub">${v.ingevuld ? "zelf ingevuld" : esc(energieWoord(v.waarde))}${v.letOp && !v.ingevuld ? ` · <b>let op</b>` : ""}${kl.length ? ` · kans op ${esc(kl.join(", "))}` : ""}</div>${slaap}</div>
+      <div></div></div>`;
+  }).join("");
+  return `<div class="card ritme" style="padding-bottom:8px"><b>De komende dagen</b>
+      <p class="small muted mt0">Zo verwacht ik dat je je voelt, op basis van je cyclus${(S.slaap || []).length ? ", je slaap" : ""} en je eigen check-ins${zeker ? ` (${esc(zeker)})` : ""}.</p>
+      ${rijen}</div>`;
+}
+function ritmeSlaap(){
+  const l = (S.slaap || []).slice(0, 14).reverse();
+  if (!l.length) return `<div class="card blauw-zacht"><b>Je slaap</b><p class="small mt0">Koppel je Apple Watch, dan zie je hier hoe je slaapt en wat dat doet met je energie.</p>
+    <button class="btn secondary sm mt2" id="naarwatch">Apple Watch koppelen</button></div>`;
+  const sc = l.map(slaapScore).filter(v => v != null), gemS = Math.round(gemiddeld(sc) ?? 0);
+  const gemD = Math.round(gemiddeld(l.map(n => n.total_min).filter(v => v != null)) ?? 0);
+  const balken = l.map(n => { const v = slaapScore(n) ?? 0;
+    return `<div style="height:${Math.max(4, v)}%" title="${nlDate(n.date)}: ${urenMin(n.total_min)}, score ${v}"></div>`; }).join("");
+  // samenhang: energie op dagen na een goede vs. een minder goede nacht (pas vanaf 5 dagen met allebei)
+  const paren = l.map(n => ({ s: slaapScore(n), e: S.list.find(c => c.date === n.date)?.energy })).filter(x => x.s != null && x.e != null);
+  let samen = "";
+  if (paren.length >= 5){
+    const goed = paren.filter(x => x.s >= gemS).map(x => x.e), minder = paren.filter(x => x.s < gemS).map(x => x.e);
+    if (goed.length && minder.length) samen = `<p class="small mt3">Na een nacht boven je gemiddelde had je gemiddeld <b>${Math.round(gemiddeld(goed))}</b> energie, na een minder goede nacht <b>${Math.round(gemiddeld(minder))}</b>.</p>`;
+  } else samen = `<p class="small muted mt3">Na 5 nachten met een check-in laat ik zien wat je slaap met je energie doet.</p>`;
+  return `<div class="card"><b>Je slaap, laatste ${l.length === 1 ? "nacht" : l.length + " nachten"}</b>
+      <div class="strip slaapstrip" role="img" aria-label="Slaapscore per nacht">${balken}</div>
+      <div class="range-labels mt2"><span>${nlDate(l[0].date,{day:"numeric",month:"short"})}</span><span>${nlDate(l[l.length-1].date,{day:"numeric",month:"short"})}</span></div>
+      <div class="list mt3"><div class="item"><span class="k">Gemiddeld geslapen</span><span class="v">${urenMin(gemD)}</span></div>
+        <div class="item"><span class="k">Gemiddelde slaapscore</span><span class="v">${gemS}</span></div></div>
+      ${samen}
+      <button class="textbtn mt2" id="naarwatch">Alle nachten bekijken of aanpassen</button></div>`;
+}
 function viewHistory(toonAlles = false){
   setTabs(true);
   const t = today();
@@ -2948,12 +3001,18 @@ function viewHistory(toonAlles = false){
       <div title="${c.mood ? "stemming: " + MOODS.find(m=>m.v===c.mood)?.l : ""}">${c.mood ? gezicht(c.mood) : ""}</div></div>`;
   }).join("");
   if (!S.list.length){
-    $app.innerHTML = `${demoBanner()}<h1>Terugblik</h1>${moment("Nog geen check-ins.", 60, "Na je eerste check-in zie je hier hoe je energie verloopt, en of dat met je cyclus samenhangt.")}
+    $app.innerHTML = `${demoBanner()}<h1>Jouw ritme</h1>${ritmeVooruit()}${ritmeSlaap()}${moment("Nog geen check-ins.", 60, "Na je eerste check-in zie je hier hoe je energie verloopt, en of dat met je cyclus samenhangt.")}
       <button class="btn" id="eerste">Eerste check-in invullen</button>`;
     document.getElementById("eerste").onclick = () => viewCheckin(today());
+    document.getElementById("naarwatch")?.addEventListener("click", () => { S.tab = "mydata"; route(); setTimeout(() => document.getElementById("watchkaart")?.scrollIntoView({ block:"start" }), 300); });
     return;
   }
-  $app.innerHTML = `${demoBanner()}<h1>Terugblik</h1>
+  $app.innerHTML = `${demoBanner()}<h1>Jouw ritme</h1>
+    <p class="lead">Hoe je je waarschijnlijk gaat voelen, en hoe het ging.</p>
+    <h2>Vooruit</h2>
+    ${ritmeVooruit()}
+    ${ritmeSlaap()}
+    <h2>Terugblik</h2>
     <div class="card"><b>Energie, laatste 4 weken</b>
       <div class="strip" role="img" aria-label="Energie per dag over de laatste 4 weken">${strip}</div>
       <div class="range-labels mt2"><span>${nlDate(days[0],{day:"numeric",month:"short"})}</span><span>vandaag</span></div>
@@ -2963,6 +3022,7 @@ function viewHistory(toonAlles = false){
       ${!toonAlles && alle.length > MAX ? `<button class="btn secondary" id="meer">Toon alle ${alle.length} dagen</button>` : ""}`
       : moment("Nog geen check-ins.", 60, "Na je eerste check-in zie je hier hoe je energie verloopt.")}`;
   document.getElementById("meer")?.addEventListener("click", () => { const y = window.scrollY; viewHistory(true); window.scrollTo(0, y); });
+  document.getElementById("naarwatch")?.addEventListener("click", () => { S.tab = "mydata"; route(); setTimeout(() => document.getElementById("watchkaart")?.scrollIntoView({ block:"start" }), 300); });
 }
 
 /* ---------- 7. Mijn data ---------- */
