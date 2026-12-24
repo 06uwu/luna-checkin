@@ -698,6 +698,10 @@ const db = {
     const { error } = await sb.from("wearable_keys").delete().eq("user_id", uid); if (error) throw error;
     await sb.from("consents").update({ withdrawn_at:new Date().toISOString() }).eq("user_id", uid).eq("consent_version", "apple-gezondheid-v1").is("withdrawn_at", null);
   },
+  async verwijderNacht(uid, date){
+    if (DEMO){ LS.set("slaap", (LS.get("slaap", null) ?? demoNachten()).filter(n => n.date !== date)); return; }
+    const { error } = await sb.from("sleep_nights").delete().eq("user_id", uid).eq("date", date); if (error) throw error;
+  },
   async appleScore(uid, date, score){
     if (DEMO){ const l = (LS.get("slaap", null) ?? demoNachten()).map(n => n.date === date ? { ...n, apple_score:score } : n); LS.set("slaap", l); return; }
     const { error } = await sb.from("sleep_nights").update({ apple_score:score, updated_at:new Date().toISOString() }).eq("user_id", uid).eq("date", date);
@@ -1622,9 +1626,15 @@ function nachtKaart(date){
       <p class="small mt0">Kijk in de Gezondheid-app of op je horloge bij Slaap. Vul je Apple score in, dan rekent Luna daarmee in plaats van met haar eigen score${n.luna_score != null ? ` (${n.luna_score})` : ""}.</p>
       <div class="applescore"><input id="applescore" type="number" min="0" max="100" inputmode="numeric" value="${n.apple_score ?? ""}" aria-label="Apples slaapscore"><button class="btn secondary sm" id="applescoreok">Opslaan</button></div>
     </div></details>
+    <button class="textbtn mt2" id="nachtweg" data-datum="${esc(date)}">Klopt niet? Haal deze nacht weg</button>
   </div>`;
 }
 function koppelNachtKaart(date){
+  const w = document.getElementById("nachtweg");
+  if (w) w.onclick = async () => {
+    if (w.dataset.sure !== "1"){ w.dataset.sure = "1"; w.textContent = "Zeker? Tik nog een keer"; return; }
+    try { await db.verwijderNacht(S.user.id, date); await loadData(); toast("Nacht weggehaald. Luna rekent vandaag zonder je slaap."); route(); } catch(e){ toast("Mislukt: " + e.message); }
+  };
   const k = document.getElementById("applescoreok"); if (!k) return;
   k.onclick = async () => {
     const v = parseInt(document.getElementById("applescore").value, 10);
@@ -3039,6 +3049,15 @@ function viewMyData(){
    Een web-app kan niet zelf bij Apple Gezondheid. Een Opdracht (Shortcuts) op je iPhone leest elke ochtend
    je nacht uit en stuurt die met je persoonlijke koppelcode naar Luna. Alleen de hash van de code staat in de database. */
 const OPDRACHT_LINK = "";       // iCloud-link van de Opdracht 'Luna slaap' (Chloë vult deze in als de Opdracht klaar is)
+function nachtenLijst(){
+  const l = (S.slaap || []).slice(0, 7);
+  if (!l.length) return "";
+  const dag = d => new Date(d + "T12:00:00").toLocaleDateString("nl-NL", { weekday:"short", day:"numeric", month:"short" });
+  return `<details class="disclose mt3"><summary><span>Je nachten<span class="st">De laatste ${l.length === 1 ? "nacht" : l.length + " nachten"} die Luna kreeg</span></span></summary><div class="in">
+    ${l.map(n => `<div class="stat"><span>${esc(dag(n.date))}</span><b class="tekst">${urenMin(n.total_min)} · score ${slaapScore(n) ?? "-"} <button class="textbtn" data-weg="${esc(n.date)}">Weghalen</button></b></div>`).join("")}
+    <p class="small muted mt2">Droeg je je horloge niet, of klopt een nacht niet? Haal hem weg, dan rekent Luna die dag zonder slaap.</p>
+  </div></details>`;
+}
 async function watchKaart(code = null){
   const el = document.getElementById("watchkaart"); if (!el) return;
   let k = null; try { k = await db.wearableKoppeling(S.user.id); } catch {}
@@ -3063,8 +3082,13 @@ async function watchKaart(code = null){
   if (k){
     el.innerHTML = `<b>Gekoppeld</b>
       <p class="small mt0 muted">Sinds ${datum(k.created_at)}. ${k.last_used_at ? `Laatste nacht ontvangen op ${datum(k.last_used_at)}.` : "Nog geen nacht ontvangen. Heb je de Opdracht al uitgevoerd?"}</p>
+      ${nachtenLijst()}
       <details class="disclose"><summary><span>Hoe stel ik de Opdracht in?</span></summary><div class="in">${stappen}</div></details>
       <div class="row mt3"><button class="btn secondary sm" id="knieuw">Nieuwe code</button><button class="textbtn" id="kweg">Ontkoppelen</button></div>`;
+    el.querySelectorAll("[data-weg]").forEach(b => b.onclick = async () => {
+      if (b.dataset.sure !== "1"){ b.dataset.sure = "1"; b.textContent = "Zeker?"; return; }
+      try { await db.verwijderNacht(S.user.id, b.dataset.weg); await loadData(); toast("Nacht weggehaald"); watchKaart(); } catch(e){ toast("Mislukt: " + e.message); }
+    });
     document.getElementById("knieuw").onclick = async () => { try { watchKaart(await db.nieuweWearableCode(S.user.id)); } catch(e){ toast("Mislukt: " + e.message); } };
     document.getElementById("kweg").onclick = async (ev) => {
       const b = ev.currentTarget;
