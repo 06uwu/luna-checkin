@@ -3078,11 +3078,12 @@ async function watchKaart(code = null){
       <ul class="small plain mt0">
         <li>Je slaap van afgelopen nacht: hoe laat, hoe lang, diep, kern, REM en wakker</li>
         <li>Je polstemperatuur 's nachts (verandert mee met je cyclus)</li>
-        <li>Je hartslagvariatie (HRV) en rusthartslag (zeggen iets over herstel en stress)</li>
+        <li>Je hartslagvariatie (HRV), die iets zegt over herstel en stress</li>
+        <li>Je rusthartslag, die vaak hoger is als je moe of ziek wordt</li>
       </ul>
       <p class="small muted mt2">Niets anders uit Gezondheid. Je kunt altijd ontkoppelen, en in de Opdracht zie je precies wat er wordt verstuurd.</p>
     </div></details>
-    <label class="checkline mt3"><input type="checkbox" id="kok"><span class="small">Ik geef toestemming dat Luna deze slaap- en hartgegevens bewaart voor mijn energie-inschatting en het onderzoek.</span></label>
+    <label class="checkline mt3"><input type="checkbox" id="kok"><span class="small">Ik geef toestemming dat Luna mijn slaap en hartslag bewaart, om mijn energie beter in te schatten en voor het onderzoek.</span></label>
     <button class="btn sm mt3" id="kkoppel" disabled>Apple Watch koppelen</button>`;
   const ok = document.getElementById("kok"), knop = document.getElementById("kkoppel");
   ok.onchange = () => { knop.disabled = !ok.checked; };
