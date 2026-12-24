@@ -79,15 +79,36 @@ const woord = (v: number) => v >= 70 ? "veel energie" : v >= 50 ? "redelijk wat 
 const FUNC_URL = `${URL_}/functions/v1/luna-herinneringen`;
 const nieuweCode = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
 
+/* slaap van de Apple Watch (tabel sleep_nights, gevuld door luna-wearable): zelfde regel als in de app.
+   Score = Apples score (zelf ingevuld) of Luna's eigen score, vergeleken met je eigen gewone nacht. Effect -12..+8. */
+async function metSlaap(userId: string, datum: string, waarde: number) {
+  const { data: n } = await admin.from("sleep_nights").select("date, total_min, luna_score, apple_score, hrv_ms, rhr_bpm").eq("user_id", userId).lte("date", datum).order("date", { ascending: false }).limit(15);
+  const vannacht = (n ?? [])[0];
+  if (!vannacht || vannacht.date !== datum) return { waarde, zin: "" };
+  const sc = (r: Record<string, number | null>) => r.apple_score ?? r.luna_score ?? null;
+  const eerder = (n ?? []).slice(1, 15), gem = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+  const scores = eerder.map(sc).filter((v): v is number => v != null);
+  const s = sc(vannacht); if (s == null) return { waarde, zin: "" };
+  let d = (s - (scores.length >= 3 ? gem(scores) : 75)) * 0.3;
+  const rhr = eerder.map((r) => r.rhr_bpm).filter((v): v is number => v != null);
+  if (vannacht.rhr_bpm != null && rhr.length >= 3 && vannacht.rhr_bpm >= gem(rhr) + 5) d -= 3;
+  const hrv = eerder.map((r) => r.hrv_ms).filter((v): v is number => v != null);
+  if (vannacht.hrv_ms != null && hrv.length >= 3 && vannacht.hrv_ms <= gem(hrv) * 0.8) d -= 3;
+  const delta = Math.round(Math.max(-12, Math.min(8, d)));
+  const u = vannacht.total_min ?? 0;
+  return { waarde: Math.max(0, Math.min(100, waarde + delta)), zin: `Je sliep ${Math.floor(u / 60)}u${String(u % 60).padStart(2, "0")}. ` };
+}
+
 async function stuurOchtend(userId: string, datum: string) {
   const [{ data: profiel }, { data: rijen }] = await Promise.all([
     admin.from("profiles").select("last_period_start, avg_cycle_length").eq("user_id", userId).single(),
     admin.from("checkins").select("date, energy, period").eq("user_id", userId).gte("date", plus(datum, -400)).order("date"),
   ]);
-  const v = voorspel(profiel ?? { last_period_start: null, avg_cycle_length: 28 }, (rijen ?? []) as Rij[], datum);
+  const v0 = voorspel(profiel ?? { last_period_start: null, avg_cycle_length: 28 }, (rijen ?? []) as Rij[], datum);
+  const sl = await metSlaap(userId, datum, v0.waarde), v = { ...v0, waarde: sl.waarde };
   const code = nieuweCode();
   return await stuur(userId, "ochtend", false, `start=energie&v=${v.waarde}`, {
-    titel: "Klopt mijn gok voor vandaag? 🌙", tekst: `Ik denk dat je vandaag ${woord(v.waarde)} hebt.`,
+    titel: "Klopt mijn gok voor vandaag? 🌙", tekst: `${sl.zin}Ik denk dat je vandaag ${woord(v.waarde)} hebt.`,
     voorspeld: v.waarde, code,
   });
 }
@@ -224,9 +245,10 @@ Deno.serve(async (req) => {
     if (body?.actie === "test_ochtend") {                               // de ochtendvraag nu proberen (telt niet mee als echte ochtendvraag)
       const { datum } = lokaal(); const { data: r } = await admin.from("checkins").select("date, energy, period").eq("user_id", u.user.id).gte("date", plus(datum, -400)).order("date");
       const { data: pr } = await admin.from("profiles").select("last_period_start, avg_cycle_length").eq("user_id", u.user.id).single();
-      const v = voorspel(pr ?? { last_period_start: null, avg_cycle_length: 28 }, (r ?? []) as Rij[], datum);
+      const v0 = voorspel(pr ?? { last_period_start: null, avg_cycle_length: 28 }, (r ?? []) as Rij[], datum);
+      const sl = await metSlaap(u.user.id, datum, v0.waarde), v = { ...v0, waarde: sl.waarde };
       return json(await stuur(u.user.id, "test_ochtend", false, `start=energie&v=${v.waarde}&test=1`,
-        { titel: "Klopt mijn gok voor vandaag? 🌙", tekst: `Ik denk dat je vandaag ${woord(v.waarde)} hebt.`, voorspeld: v.waarde, code: nieuweCode() }));
+        { titel: "Klopt mijn gok voor vandaag? 🌙", tekst: `${sl.zin}Ik denk dat je vandaag ${woord(v.waarde)} hebt.`, voorspeld: v.waarde, code: nieuweCode() }));
     }
     if (body?.actie === "sleutel") return json({ publicKey: VAPID_PUBLIC });
     return json({ fout: "onbekende actie" }, 400);

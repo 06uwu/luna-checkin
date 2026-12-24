@@ -550,6 +550,23 @@
   .chips.duur{justify-content:center;margin:4px 0 10px}
   .nogmoe{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 8px}
   .nogmoe .textbtn{padding:8px 2px}
+  /* Je nacht (Apple Watch) */
+  .nacht .kop{display:flex;align-items:center;gap:14px}
+  .nacht .score{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;background:var(--blauw);color:var(--creme);font-weight:700;font-size:22px;flex:none}
+  .nacht .score small{display:block;font-size:10px;font-weight:600;opacity:.8;margin-top:-6px}
+  .fasebalk{display:flex;height:14px;border-radius:8px;overflow:hidden;gap:2px;margin:14px 0 6px}
+  .fasebalk span{display:block;height:100%}
+  .fasebalk .diep{background:#1D2B4C} .fasebalk .kern{background:#3B6CBB} .fasebalk .rem{background:#8FB0E0} .fasebalk .wak{background:#E0587F}
+  .faselegenda{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--muted)}
+  .faselegenda i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:0}
+  .nacht .meet{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+  .nacht .meet div{background:var(--blauw-soft);border-radius:12px;padding:8px 10px;font-size:12px;color:var(--muted)}
+  .nacht .meet b{display:block;font-size:16px;color:var(--ink)}
+  .nacht .effect{margin:12px 0 0;font-size:14px}
+  .applescore{display:flex;gap:8px;align-items:center;margin-top:10px}
+  .applescore input{width:84px}
+  .koppelcode{font-family:ui-monospace,Menlo,monospace;font-size:15px;background:var(--blauw-soft);border-radius:12px;padding:12px;word-break:break-all;user-select:all}
+  .stappen{padding-left:20px;margin:8px 0 0} .stappen li{margin:4px 0}
 </style>
 </head>
 <body>
@@ -659,6 +676,33 @@ const db = {
     if (DEMO){ if (versie === CONSENT_VERSION) LS.set("consent", {version:versie, given_at:new Date().toISOString()}); return; }
     const { error } = await sb.from("consents").insert({ user_id:uid, consent_version:versie }); if (error) throw error;
   },
+  /* ---- Apple Watch: slaap en gezondheid (via een Opdracht op de iPhone) ---- */
+  async slaap(uid){
+    if (DEMO) return LS.get("slaap", null) ?? demoNachten();
+    const { data, error } = await sb.from("sleep_nights").select("*").eq("user_id", uid).order("date", { ascending:false }).limit(30);
+    if (error) throw error; return data;
+  },
+  async wearableKoppeling(uid){
+    if (DEMO) return LS.get("wearable_koppeling", null);
+    const { data, error } = await sb.from("wearable_keys").select("created_at,last_used_at").eq("user_id", uid).maybeSingle();
+    if (error) throw error; return data;
+  },
+  async nieuweWearableCode(uid){
+    if (DEMO){ const k = { created_at:new Date().toISOString(), last_used_at:null }; LS.set("wearable_koppeling", k); return "luna-demo0-alleen-op-dit-toest"; }
+    await this.giveConsent(uid, "apple-gezondheid-v1");
+    const { data, error } = await sb.functions.invoke("luna-wearable", { body:{ actie:"nieuwe_code" } });
+    if (error) throw error; if (!data?.code) throw new Error(data?.fout || "geen code"); return data.code;
+  },
+  async ontkoppelWearable(uid){
+    if (DEMO){ LS.set("wearable_koppeling", null); return; }
+    const { error } = await sb.from("wearable_keys").delete().eq("user_id", uid); if (error) throw error;
+    await sb.from("consents").update({ withdrawn_at:new Date().toISOString() }).eq("user_id", uid).eq("consent_version", "apple-gezondheid-v1").is("withdrawn_at", null);
+  },
+  async appleScore(uid, date, score){
+    if (DEMO){ const l = (LS.get("slaap", null) ?? demoNachten()).map(n => n.date === date ? { ...n, apple_score:score } : n); LS.set("slaap", l); return; }
+    const { error } = await sb.from("sleep_nights").update({ apple_score:score, updated_at:new Date().toISOString() }).eq("user_id", uid).eq("date", date);
+    if (error) throw error;
+  },
   async savePushSub(uid, sub){
     if (DEMO) return;
     const { error } = await sb.from("push_subscriptions").upsert({ user_id:uid, endpoint:sub.endpoint, p256dh:sub.keys.p256dh, auth:sub.keys.auth,
@@ -758,7 +802,7 @@ const db = {
   },
   async exportAll(uid){
     if (DEMO) return { profile:LS.get("profile",null), consent:LS.get("consent",null), checkins:LS.get("checkins",[]), message_ratings:LS.get("ratings",[]), chat_messages:LS.get("chat",[]), symptom_logs:LS.get("slogs",[]), wearable_data:[] };
-    const [p,c,ch,w,mr,cm,sl,ps,nl,pe,rs,le] = await Promise.all([
+    const [p,c,ch,w,mr,cm,sl,ps,nl,pe,rs,le,sn] = await Promise.all([
       sb.from("profiles").select("*").eq("user_id",uid),
       sb.from("consents").select("*").eq("user_id",uid),
       sb.from("checkins").select("*").eq("user_id",uid).order("date"),
@@ -770,14 +814,15 @@ const db = {
       sb.from("notification_log").select("*").eq("user_id",uid).order("sent_at"),
       sb.from("planning_events").select("*").eq("user_id",uid).order("created_at"),
       sb.from("rest_sessions").select("*").eq("user_id",uid).order("started_at"),
-      sb.from("laptop_events").select("*").eq("user_id",uid).order("created_at") ]);
-    for (const r of [p,c,ch,w,mr,cm,sl,ps,nl,pe,rs,le]) if (r.error) throw r.error;
+      sb.from("laptop_events").select("*").eq("user_id",uid).order("created_at"),
+      sb.from("sleep_nights").select("*").eq("user_id",uid).order("date") ]);
+    for (const r of [p,c,ch,w,mr,cm,sl,ps,nl,pe,rs,le,sn]) if (r.error) throw r.error;
     return { profile:p.data[0]??null, consents:c.data, checkins:ch.data, message_ratings:mr.data, chat_messages:cm.data, symptom_logs:sl.data,
-      herinneringen:{ telefoons:ps.data, verstuurd:nl.data }, planning_logboek:pe.data, rustmomenten:rs.data, laptop:le.data, wearable_data:w.data };
+      herinneringen:{ telefoons:ps.data, verstuurd:nl.data }, planning_logboek:pe.data, rustmomenten:rs.data, laptop:le.data, wearable_data:w.data, slaap_apple_watch:sn.data };
   },
   async deleteAll(uid){
-    if (DEMO){ ["profile","consent","checkins","ratings","chat","slogs","planning_log","rust_log","rust_actief","demo_user"].forEach(k=>LS.set(k,null)); return; }
-    for (const t of ["checkins","message_ratings","chat_messages","symptom_logs","push_subscriptions","notification_log","planning_events","rest_sessions","laptop_events","wearable_data","profiles"]){
+    if (DEMO){ ["profile","consent","checkins","ratings","chat","slogs","planning_log","rust_log","rust_actief","demo_user","slaap","wearable_koppeling"].forEach(k=>LS.set(k,null)); return; }
+    for (const t of ["checkins","message_ratings","chat_messages","symptom_logs","push_subscriptions","notification_log","planning_events","rest_sessions","laptop_events","wearable_data","sleep_nights","wearable_keys","profiles"]){
       const { error } = await sb.from(t).delete().eq("user_id", uid); if (error) throw error;
     }
     const { error } = await sb.from("consents").update({ withdrawn_at:new Date().toISOString() }).eq("user_id", uid);
@@ -1215,7 +1260,38 @@ function energieGemiddelde(){
   const e = S.list.filter(c => c.energy != null && c.date > addDays(today(), -90)).map(c => c.energy);
   return e.length ? e.reduce((a,b)=>a+b,0) / e.length : 60;
 }
+/* ---------- slaap van de Apple Watch ----------
+   Apple geeft zijn eigen slaapscore niet vrij aan andere apps. Luna rekent daarom een eigen score uit
+   dezelfde onderdelen (duur 50, bedtijd 30, onderbrekingen 20). Typ je Apples score zelf in, dan telt die.
+   Het effect op je energie is bewust klein (hooguit -12 tot +8) en vergeleken met je EIGEN gewone nacht. */
+const slaapScore = n => n ? (n.apple_score ?? n.luna_score ?? null) : null;
+const gemiddeld = a => a.length ? a.reduce((x,y)=>x+y,0) / a.length : null;
+function slaapEffect(date){
+  const n = (S.slaap || []).find(x => x.date === date);
+  const sc = slaapScore(n); if (sc == null) return null;
+  const eerder = (S.slaap || []).filter(x => x.date < date).slice(0, 14);
+  const scores = eerder.map(slaapScore).filter(v => v != null);
+  const basis = scores.length >= 3 ? gemiddeld(scores) : 75;
+  let d = (sc - basis) * 0.3;
+  const redenen = [];
+  const rhr = gemiddeld(eerder.map(x => x.rhr_bpm).filter(v => v != null));
+  if (n.rhr_bpm != null && rhr != null && eerder.filter(x => x.rhr_bpm != null).length >= 3 && n.rhr_bpm >= rhr + 5){ d -= 3; redenen.push("je rusthartslag is hoger dan normaal"); }
+  const hrv = gemiddeld(eerder.map(x => x.hrv_ms).filter(v => v != null));
+  if (n.hrv_ms != null && hrv != null && eerder.filter(x => x.hrv_ms != null).length >= 3 && n.hrv_ms <= hrv * 0.8){ d -= 3; redenen.push("je HRV is lager dan normaal"); }
+  const delta = Math.round(Math.max(-12, Math.min(8, d)));
+  return { n, score:sc, basis:Math.round(basis), delta, redenen, eigenBasis:scores.length >= 3 };
+}
+const urenMin = m => m == null ? "-" : `${Math.floor(m/60)}u${String(m%60).padStart(2,"0")}`;
+
 function energieVoorspelling(date){
+  const v = energieVoorspellingZonderSlaap(date);
+  if (v.ingevuld) return v;
+  const e = slaapEffect(date);
+  if (!e || !e.delta) return e ? { ...v, slaap:e } : v;
+  const waarde = Math.max(0, Math.min(100, v.waarde + e.delta));
+  return { ...v, waarde, slaap:e, letOp: waarde <= v.gem - 5 };
+}
+function energieVoorspellingZonderSlaap(date){
   const gem = energieGemiddelde();
   const echt = S.list.find(c => c.date === date && c.energy != null);
   const f = faseOp(date);
@@ -1366,11 +1442,12 @@ function maakICS(items, naam="Luna-planning"){
 /* =====================================================================
    STATE + ROUTER
    ===================================================================== */
-const S = { user:null, profile:null, list:[], slogs:[], tab:"home" };
+const S = { user:null, profile:null, list:[], slogs:[], slaap:[], tab:"home" };
 async function loadData(){
   S.profile = await db.getProfile(S.user.id);
   S.list = await db.checkins(S.user.id);
   try { S.slogs = await db.symptomLogs(S.user.id); } catch { S.slogs = []; }
+  try { S.slaap = await db.slaap(S.user.id) || []; } catch { S.slaap = []; }
 }
 function setTabs(show){
   $tabs.classList.toggle("hidden", !show);
@@ -1506,6 +1583,57 @@ function greeting(){
   const h = new Date().getHours();
   return h < 6 ? "Nog wakker" : h < 12 ? "Goedemorgen" : h < 18 ? "Goedemiddag" : "Goedenavond";
 }
+function demoNachten(){
+  const l = [], basis = [462, 430, 495, 401, 470, 448, 418, 480];
+  for (let k = 0; k < 8; k++){
+    const datum = addDays(today(), -k), tot = basis[k];
+    const op = new Date(datum + "T07:10:00"), bed = new Date(op.getTime() - (tot + 18) * 60000);
+    l.push({ date:datum, bedtime:bed.toISOString(), waketime:op.toISOString(), total_min:tot,
+      deep_min:Math.round(tot*.14), rem_min:Math.round(tot*.22), core_min:Math.round(tot*.64), awake_min:k===0?14:6, interruptions:k===0?2:1,
+      luna_score:k===0?74:78+(k%3)*3, luna_parts:{ duur:k===0?39:44, bedtijd:k===0?22:28, onderbrekingen:k===0?13:16 }, apple_score:null,
+      wrist_temp:k===0?null:null, hrv_ms:k===0?41:48+(k%3), rhr_bpm:k===0?63:58+(k%2), source:"demo" });
+  }
+  return l;
+}
+function nachtKaart(date){
+  const e = slaapEffect(date); if (!e) return "";
+  const n = e.n, tot = (n.deep_min ?? 0) + (n.core_min ?? 0) + (n.rem_min ?? 0) + (n.awake_min ?? 0);
+  const pct = m => tot ? Math.max(m ? 2 : 0, Math.round(100 * (m ?? 0) / tot)) : 0;
+  const fases = n.deep_min != null ? `<div class="fasebalk" role="img" aria-label="Diep ${urenMin(n.deep_min)}, kern ${urenMin(n.core_min)}, REM ${urenMin(n.rem_min)}, wakker ${n.awake_min ?? 0} minuten">
+      <span class="diep" style="width:${pct(n.deep_min)}%"></span><span class="kern" style="width:${pct(n.core_min)}%"></span><span class="rem" style="width:${pct(n.rem_min)}%"></span><span class="wak" style="width:${pct(n.awake_min)}%"></span></div>
+    <div class="faselegenda"><span><i style="background:#1D2B4C"></i>Diep ${urenMin(n.deep_min)}</span><span><i style="background:#3B6CBB"></i>Kern ${urenMin(n.core_min)}</span><span><i style="background:#8FB0E0"></i>REM ${urenMin(n.rem_min)}</span><span><i style="background:#E0587F"></i>Wakker ${n.awake_min ?? 0} min</span></div>` : "";
+  const temps = (S.slaap || []).filter(x => x.date < date && x.wrist_temp != null).map(x => x.wrist_temp);
+  const tVerschil = n.wrist_temp != null && temps.length >= 3 ? n.wrist_temp - gemiddeld(temps) : null;
+  const meet = [
+    n.hrv_ms != null ? `<div><b>${n.hrv_ms} ms</b>HRV</div>` : "",
+    n.rhr_bpm != null ? `<div><b>${Math.round(n.rhr_bpm)}</b>rusthartslag</div>` : "",
+    tVerschil != null ? `<div><b>${tVerschil >= 0 ? "+" : ""}${tVerschil.toFixed(1).replace(".", ",")}°C</b>polstemperatuur</div>` : "",
+  ].join("");
+  const woord = e.delta >= 3 ? `Je sliep beter dan normaal voor jou, dus ik schat je energie vandaag ${e.delta} punten hoger.`
+    : e.delta <= -3 ? `Je sliep minder goed dan normaal voor jou${e.redenen.length ? " en " + e.redenen.join(" en ") : ""}. Ik schat je energie vandaag ${-e.delta} punten lager. Doe rustig aan als het kan.`
+    : `Een gewone nacht voor jou. Mijn inschatting van je energie blijft ongeveer hetzelfde.`;
+  return `<div class="card nacht mt5"><span class="card-title">Je nacht</span>
+    <div class="kop"><div class="score">${e.score}<small>${n.apple_score != null ? "Apple" : "Luna"}</small></div>
+      <div><b>${urenMin(n.total_min)} geslapen</b><div class="small muted">${n.interruptions ? `${n.interruptions}× wakker` : "Niet wakker geworden"}${e.eigenBasis ? ` · normaal voor jou: ${e.basis}` : ""}</div></div></div>
+    ${fases}
+    ${meet ? `<div class="meet">${meet}</div>` : ""}
+    <p class="effect">${esc(woord)}</p>
+    <details class="disclose mt3"><summary><span>Apples slaapscore invullen<span class="st">Apple deelt zijn score niet met andere apps</span></span></summary><div class="in">
+      <p class="small mt0">Kijk in de Gezondheid-app of op je horloge bij Slaap. Vul je Apple score in, dan rekent Luna daarmee in plaats van met haar eigen score${n.luna_score != null ? ` (${n.luna_score})` : ""}.</p>
+      <div class="applescore"><input id="applescore" type="number" min="0" max="100" inputmode="numeric" value="${n.apple_score ?? ""}" aria-label="Apples slaapscore"><button class="btn secondary sm" id="applescoreok">Opslaan</button></div>
+    </div></details>
+  </div>`;
+}
+function koppelNachtKaart(date){
+  const k = document.getElementById("applescoreok"); if (!k) return;
+  k.onclick = async () => {
+    const v = parseInt(document.getElementById("applescore").value, 10);
+    const sc = Number.isFinite(v) && v >= 0 && v <= 100 ? v : null;
+    try { await db.appleScore(S.user.id, date, sc); await loadData(); toast(sc == null ? "Apple score weggehaald" : "Apple score opgeslagen"); route(); }
+    catch(e){ toast("Mislukt: " + e.message); }
+  };
+}
+
 function viewHome(){
   setTabs(true);
   const naam = S.profile?.display_name ? esc(S.profile.display_name) : "";
@@ -1546,6 +1674,7 @@ function viewHome(){
       <span class="t"><span class="lab">${lunaNaam()} denkt mee</span>Je energie is laag. Ik zie ${lichter.length === 1 ? "één taak" : lichter.length + " taken"} die je naar een betere dag kunt schuiven.<span class="go">Bekijk mijn voorstel</span></span></button>` : ""}
     <button class="card tipcard mt5" id="tip"><span class="av">${mascotSVG(70)}</span>
       <span class="t"><span class="lab">Tip van ${lunaNaam()}</span>${esc(tipVanDeDag())}<span class="go">Praat met ${lunaNaam()}</span></span></button>
+    ${nachtKaart(t)}
     ${done ? summaryCard(done) : ""}
     <div class="list">
       ${laag || streak < 2 ? "" : `<div class="item"><span class="k">Check-ins op rij</span><span class="v">${streak}</span></div>`}
@@ -1557,6 +1686,7 @@ function viewHome(){
   document.getElementById("go")?.addEventListener("click", () => viewCheckin(t));
   document.getElementById("go2")?.addEventListener("click", () => viewCheckin(t));
   document.getElementById("naarplanning").onclick = () => { S.tab = "planning"; route(); };
+  koppelNachtKaart(t);
   document.getElementById("edit")?.addEventListener("click", () => viewCheckin(t, done));
   document.getElementById("goY")?.addEventListener("click", () => viewCheckin(y));
   document.getElementById("tip").onclick = () => { S.tab = "chat"; route(); };
@@ -2851,6 +2981,8 @@ function viewMyData(){
       <label class="field" for="cl">Gemiddelde cycluslengte <span class="muted">(dagen)</span></label><input id="cl" type="number" min="15" max="60" inputmode="numeric" value="${esc(S.profile?.avg_cycle_length||28)}">
       <button class="btn secondary sm mt4" id="savep">Profiel opslaan</button>
     </div>
+    <h2>Apple Watch</h2>
+    <div class="card" id="watchkaart"><p class="small mt0 muted">Even kijken…</p></div>
     <h2>Luna op je laptop</h2>
     <div class="card">
       <p class="small mt0">Een knopje in Chrome: "Ik ga rusten". Luna houdt je taak en tabbladen vast, maakt een beginnetje en geeft een seintje als je lang zonder pauze werkt.</p>
@@ -2870,7 +3002,7 @@ function viewMyData(){
         <li>Rustmomenten: hoe lang, je energie ervoor en erna, en of je daarna verderging. Wat je taak was blijft op je telefoon (alleen als je de AI een beginnetje laat maken, gaat de omschrijving naar de AI-dienst).</li>
         <li>Planning: alleen dát je iets verplaatst of toevoegt en welk soort taak het is. Je agenda zelf (titels, tijden) blijft op je telefoon.</li>
         <li>Hoe lang het invullen duurde (om de app sneller te maken)</li>
-        <li>Later, als je dat wilt: hartslag en temperatuur van de Apple Watch</li>
+        <li>Als je je Apple Watch koppelt: per nacht hoe laat je sliep en opstond, hoe lang je diep, kern en REM sliep, hoe vaak je wakker werd, je polstemperatuur, HRV en rusthartslag. Geen andere gezondheidsgegevens.</li>
       </ul>
       <p class="small muted mt2">Alleen jij en de onderzoeker kunnen dit zien. Niets wordt gedeeld met je werkgever, school of andere partijen.</p>
     </div></details>
@@ -2884,6 +3016,7 @@ function viewMyData(){
     <button class="btn secondary mt5" id="out">Uitloggen</button>
     <p class="xs muted center mt3">Toestemmingsversie ${CONSENT_VERSION}</p>`;
   document.getElementById("herin").onclick = () => viewReminders("mydata");
+  watchKaart();
   document.getElementById("mijnluna").onclick = () => viewMijnLuna("mydata");
   document.getElementById("savep").onclick = async () => {
     const cl = parseInt(document.getElementById("cl").value,10);
@@ -2900,6 +3033,60 @@ function viewMyData(){
     catch(e){ toast("Mislukt: "+e.message); }
   };
   document.getElementById("out").onclick = async () => { await db.signOut(); S.user=null; S.tab="home"; route(); };
+}
+
+/* ---------- Apple Watch koppelen ----------
+   Een web-app kan niet zelf bij Apple Gezondheid. Een Opdracht (Shortcuts) op je iPhone leest elke ochtend
+   je nacht uit en stuurt die met je persoonlijke koppelcode naar Luna. Alleen de hash van de code staat in de database. */
+const OPDRACHT_LINK = "";       // iCloud-link van de Opdracht 'Luna slaap' (Chloë vult deze in als de Opdracht klaar is)
+async function watchKaart(code = null){
+  const el = document.getElementById("watchkaart"); if (!el) return;
+  let k = null; try { k = await db.wearableKoppeling(S.user.id); } catch {}
+  const datum = d => new Date(d).toLocaleDateString("nl-NL", { day:"numeric", month:"long" });
+  const stappen = `<ol class="small stappen">
+      <li>${OPDRACHT_LINK ? `Open <a href="${esc(OPDRACHT_LINK)}" target="_blank" rel="noopener">de Opdracht 'Luna slaap'</a> op je iPhone en tik op <b>Voeg opdracht toe</b>.` : `Vraag Chloë om de link van de Opdracht 'Luna slaap' en open die op je iPhone. Tik op <b>Voeg opdracht toe</b>.`}</li>
+      <li>Plak je koppelcode als de Opdracht erom vraagt.</li>
+      <li>Voer de Opdracht een keer uit en tik op <b>Sta toe</b> bij Gezondheid (alleen slaap, polstemperatuur, HRV en rusthartslag).</li>
+      <li>Ga in Opdrachten naar <b>Automatisering</b> › nieuw › <b>Wekker</b> › <b>Wordt gestopt</b> › kies 'Luna slaap' › <b>Voer direct uit</b>.</li>
+    </ol>`;
+  if (code){
+    el.innerHTML = `<b>Je koppelcode</b>
+      <p class="small mt0">Deze zie je maar een keer. Kopieer hem nu, en deel hem met niemand.</p>
+      <div class="koppelcode" id="kcode">${esc(code)}</div>
+      <button class="btn sm mt3" id="kkopie">Kopieer code</button>
+      ${stappen}
+      <button class="textbtn mt3" id="kklaar">Klaar</button>`;
+    document.getElementById("kkopie").onclick = async () => { try { await navigator.clipboard.writeText(code); toast("Gekopieerd"); } catch { toast("Kopiëren lukte niet, selecteer de code zelf"); } };
+    document.getElementById("kklaar").onclick = () => watchKaart();
+    return;
+  }
+  if (k){
+    el.innerHTML = `<b>Gekoppeld</b>
+      <p class="small mt0 muted">Sinds ${datum(k.created_at)}. ${k.last_used_at ? `Laatste nacht ontvangen op ${datum(k.last_used_at)}.` : "Nog geen nacht ontvangen. Heb je de Opdracht al uitgevoerd?"}</p>
+      <details class="disclose"><summary><span>Hoe stel ik de Opdracht in?</span></summary><div class="in">${stappen}</div></details>
+      <div class="row mt3"><button class="btn secondary sm" id="knieuw">Nieuwe code</button><button class="textbtn" id="kweg">Ontkoppelen</button></div>`;
+    document.getElementById("knieuw").onclick = async () => { try { watchKaart(await db.nieuweWearableCode(S.user.id)); } catch(e){ toast("Mislukt: " + e.message); } };
+    document.getElementById("kweg").onclick = async (ev) => {
+      const b = ev.currentTarget;
+      if (b.dataset.sure !== "1"){ b.dataset.sure = "1"; b.textContent = "Zeker? Tik nog een keer"; return; }
+      try { await db.ontkoppelWearable(S.user.id); toast("Ontkoppeld. Je oude nachten blijven staan tot je ze verwijdert."); watchKaart(); } catch(e){ toast("Mislukt: " + e.message); }
+    };
+    return;
+  }
+  el.innerHTML = `<p class="small mt0">Koppel je Apple Watch, dan weet Luna elke ochtend hoe je geslapen hebt. Samen met je cyclus maakt dat de inschatting van je energie voor die dag beter.</p>
+    <details class="disclose"><summary><span>Wat deelt mijn horloge?<span class="st">Alleen vier dingen, en alleen 's ochtends</span></span></summary><div class="in">
+      <ul class="small plain mt0">
+        <li>Je slaap van afgelopen nacht: hoe laat, hoe lang, diep, kern, REM en wakker</li>
+        <li>Je polstemperatuur 's nachts (verandert mee met je cyclus)</li>
+        <li>Je hartslagvariatie (HRV) en rusthartslag (zeggen iets over herstel en stress)</li>
+      </ul>
+      <p class="small muted mt2">Niets anders uit Gezondheid. Je kunt altijd ontkoppelen, en in de Opdracht zie je precies wat er wordt verstuurd.</p>
+    </div></details>
+    <label class="checkline mt3"><input type="checkbox" id="kok"><span class="small">Ik geef toestemming dat Luna deze slaap- en hartgegevens bewaart voor mijn energie-inschatting en het onderzoek.</span></label>
+    <button class="btn sm mt3" id="kkoppel" disabled>Apple Watch koppelen</button>`;
+  const ok = document.getElementById("kok"), knop = document.getElementById("kkoppel");
+  ok.onchange = () => { knop.disabled = !ok.checked; };
+  knop.onclick = async () => { knop.disabled = true; try { watchKaart(await db.nieuweWearableCode(S.user.id)); } catch(e){ knop.disabled = false; toast("Mislukt: " + e.message); } };
 }
 
 start();

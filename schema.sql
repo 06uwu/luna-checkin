@@ -250,3 +250,35 @@ alter table public.rest_sessions
   add column if not exists suggesties_ok smallint,
   add column if not exists suggesties_weg smallint,
   add column if not exists suggesties_genegeerd smallint;
+
+-- 13. Apple Watch: slaap en gezondheid per nacht (24 dec 2026) ------------------------
+-- Komt binnen via een Opdracht (Shortcuts) op de iPhone en de serverfunctie luna-wearable,
+-- met een persoonlijke koppelcode. Alleen de hash van de code staat in de database.
+create table if not exists public.sleep_nights (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  date date not null,                       -- de dag waarop je wakker werd
+  bedtime timestamptz, waketime timestamptz,
+  total_min int, deep_min int, rem_min int, core_min int, awake_min int, interruptions int,
+  luna_score int check (luna_score between 0 and 100),       -- door Luna berekend
+  luna_parts jsonb not null default '{}'::jsonb,              -- duur / bedtijd / onderbrekingen
+  apple_score int check (apple_score between 0 and 100),     -- zelf overgetypt van het horloge
+  wrist_temp double precision, hrv_ms double precision, rhr_bpm double precision,
+  source text not null default 'apple_watch',
+  received_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, date)
+);
+alter table public.sleep_nights enable row level security;
+create policy "eigen nachten lezen" on public.sleep_nights for select to authenticated using ((select auth.uid()) = user_id);
+create policy "eigen nachten aanpassen" on public.sleep_nights for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+create policy "eigen nachten toevoegen" on public.sleep_nights for insert to authenticated with check ((select auth.uid()) = user_id);
+create policy "eigen nachten verwijderen" on public.sleep_nights for delete to authenticated using ((select auth.uid()) = user_id);
+create table if not exists public.wearable_keys (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  key_hash text not null unique,
+  created_at timestamptz not null default now(),
+  last_used_at timestamptz
+);
+alter table public.wearable_keys enable row level security;
+create policy "eigen koppeling zien" on public.wearable_keys for select to authenticated using ((select auth.uid()) = user_id);
+create policy "eigen koppeling verwijderen" on public.wearable_keys for delete to authenticated using ((select auth.uid()) = user_id);
