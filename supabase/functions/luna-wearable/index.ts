@@ -87,27 +87,43 @@ export function nacht(stukken: Stuk[], eerdereBedtijden: number[]) {
   const onder = samen([...wakkerTussen, ...gaten]).filter((x) => x.eind - x.start >= 2 * 60000);
   const wakkerMin = Math.round(onder.reduce((n, x) => n + (x.eind - x.start), 0) / 60000);
 
-  // dezelfde drie onderdelen als Apple: duur (50), bedtijd (30), onderbrekingen (20)
-  const u = totaal / 60;
-  const duur = Math.round(u >= 8 ? 50 : u >= 4 ? 10 + (u - 4) * 10 : Math.max(0, u * 2.5));
+  // dezelfde drie onderdelen als Apple: duur (50), bedtijd (30), onderbrekingen (20), met de regels die Apple
+  // aan the5krunner heeft uitgelegd (okt 2025). Apple publiceert de precieze formule niet, dit benadert hem.
+  // Duur: aftrek pas onder 7u50, eerste uur tekort ±5 punten, tweede uur ±8 (samen 13), daarna ±12 per uur.
+  //       -5 bij weinig diepe slaap en -5 bij weinig REM (Apple zegt niet wat "weinig" is: wij nemen <10% diep, <15% REM).
+  const tekort = Math.max(0, 470 - totaal);
+  const duurAftrek = tekort <= 60 ? tekort / 60 * 5 : tekort <= 120 ? 5 + (tekort - 60) / 60 * 8 : 13 + (tekort - 120) / 60 * 12;
+  const diepMin = heeftFases ? minuten(s.filter((x) => x.fase === "diep")) : null;
+  const remMin = heeftFases ? minuten(s.filter((x) => x.fase === "rem")) : null;
+  const diepLaag = diepMin != null && totaal > 0 && diepMin / totaal < 0.10;
+  const remLaag = remMin != null && totaal > 0 && remMin / totaal < 0.15;
+  const duur = Math.max(0, Math.round(50 - duurAftrek - (diepLaag ? 5 : 0) - (remLaag ? 5 : 0)));
+  // Bedtijd: vergeleken met je gewone inslaaptijd (mediaan van de laatste 13 nachten).
+  //   Later: tot 15 min gratis, daarna lineair tot 0 punten bij 150 min later (60 min later = -10).
+  //   Eerder: tot 60 min gratis, daarna -1 per 30 min, hooguit -6.
   const off = s.find((x) => x.eind === laatsteEind)?.off ?? null;
   const bedMin = lokaleMinutenOff(new Date(bed), off);
-  let bedtijd = 25, bedtijdUitleg = "nog aan het leren";
+  let bedtijd = 25, bedtijdUitleg = "nog aan het leren", verschil: number | null = null;
   if (eerdereBedtijden.length >= 3) {
-    const m = [...eerdereBedtijden].sort((a, b) => a - b)[Math.floor(eerdereBedtijden.length / 2)];
-    const verschil = Math.abs(bedMin - m);
-    bedtijd = Math.round(verschil <= 30 ? 30 : verschil >= 150 ? 0 : 30 * (150 - verschil) / 120);
-    bedtijdUitleg = `${verschil} min van je gewone bedtijd`;
+    const r = [...eerdereBedtijden].slice(0, 13).sort((a, b) => a - b);
+    const m = r[Math.floor(r.length / 2)];
+    verschil = bedMin - m;                                   // positief = later dan normaal
+    const aftrek = verschil > 15 ? Math.min(30, (verschil - 15) / 135 * 30) : verschil < -60 ? Math.min(6, Math.floor((-verschil - 60) / 30)) : 0;
+    bedtijd = Math.round(30 - aftrek);
+    bedtijdUitleg = verschil > 15 ? `${verschil} min later dan normaal` : verschil < -60 ? `${-verschil} min eerder dan normaal` : "rond je gewone tijd";
   }
-  const onderbrekingen = Math.round(Math.max(0, Math.min(20, 20 - onder.length * 3 - wakkerMin / 5)));
+  // Onderbrekingen: wakker tot 11 min gratis, daarna -1 per 4 min. De eerste 2 keer wakker gratis, daarna -1 per 2 keer.
+  const extraKeer = Math.max(0, onder.length - 2);
+  const onderbrekingen = Math.round(Math.max(0, 20 - Math.max(0, wakkerMin - 11) / 4 - extraKeer / 2));
   return {
     bedtime: new Date(bed).toISOString(), waketime: new Date(op).toISOString(), datum: lokaleDatum(new Date(op), off), off, bedMin,
     total_min: totaal, interruptions: onder.length, awake_min: wakkerMin,
-    deep_min: heeftFases ? minuten(s.filter((x) => x.fase === "diep")) : null,
-    rem_min: heeftFases ? minuten(s.filter((x) => x.fase === "rem")) : null,
+    deep_min: diepMin,
+    rem_min: remMin,
     core_min: heeftFases ? minuten(s.filter((x) => x.fase === "kern")) : null,
     luna_score: duur + bedtijd + onderbrekingen,
-    luna_parts: { duur, bedtijd, onderbrekingen, bedtijd_uitleg: bedtijdUitleg },
+    luna_parts: { duur, bedtijd, onderbrekingen, bedtijd_uitleg: bedtijdUitleg, tekort_min: tekort, diep_laag: diepLaag, rem_laag: remLaag,
+      bedtijd_verschil: verschil, wakker_min: wakkerMin, keer_wakker: onder.length, versie: "apple-benadering-2" },
   };
 }
 

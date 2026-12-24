@@ -569,6 +569,7 @@
   .stappen{padding-left:20px;margin:8px 0 0} .stappen li{margin:4px 0}
   .ritme .hist-item{grid-template-columns:76px 1fr;gap:10px} .ritme .hist-item>div{min-width:0} .ritme .hist-item>div:empty{display:none}
   .ritme .hist-sub{white-space:normal;display:block;line-height:1.4}
+  .onderdelen .deel{margin:10px 0} .onderdelen .dk{display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px}
   .slaapstrip div{background:var(--blauw-2);border-radius:4px 4px 0 0;flex:1}
 </style>
 </head>
@@ -1597,7 +1598,7 @@ function demoNachten(){
     const op = new Date(datum + "T07:10:00"), bed = new Date(op.getTime() - (tot + 18) * 60000);
     l.push({ date:datum, bedtime:bed.toISOString(), waketime:op.toISOString(), total_min:tot,
       deep_min:Math.round(tot*.14), rem_min:Math.round(tot*.22), core_min:Math.round(tot*.64), awake_min:k===0?14:6, interruptions:k===0?2:1,
-      luna_score:k===0?74:78+(k%3)*3, luna_parts:{ duur:k===0?39:44, bedtijd:k===0?22:28, onderbrekingen:k===0?13:16 }, apple_score:null,
+      luna_score:k===0?84:78+(k%3)*3, luna_parts:{ duur:k===0?49:44, bedtijd:k===0?22:28, onderbrekingen:k===0?13:16, tekort_min:Math.max(0,470-tot), diep_laag:false, rem_laag:false, bedtijd_uitleg:k===0?"40 min later dan normaal":"rond je gewone tijd", keer_wakker:k===0?2:1, wakker_min:k===0?14:6 }, apple_score:null,
       wrist_temp:k===0?null:null, hrv_ms:k===0?41:48+(k%3), rhr_bpm:k===0?63:58+(k%2), source:"demo" });
   }
   return l;
@@ -1622,6 +1623,7 @@ function nachtKaart(date){
   return `<div class="card nacht mt5"><span class="card-title">Je nacht</span>
     <div class="kop"><div class="score">${e.score}<small>${n.apple_score != null ? "Apple" : "Luna"}</small></div>
       <div><b>${urenMin(n.total_min)} geslapen</b><div class="small muted">${n.interruptions ? `${n.interruptions}× wakker` : "Niet wakker geworden"}${e.eigenBasis ? ` · normaal voor jou: ${e.basis}` : ""}</div></div></div>
+    ${onderdelenHTML(n)}
     ${fases}
     ${meet ? `<div class="meet">${meet}</div>` : ""}
     <p class="effect">${esc(woord)}</p>
@@ -1631,6 +1633,21 @@ function nachtKaart(date){
     </div></details>
     <button class="textbtn mt2" id="nachtweg" data-datum="${esc(date)}">Klopt niet? Haal deze nacht weg</button>
   </div>`;
+}
+/* de drie onderdelen van de slaapscore, net als bij Apple: duur /50, bedtijd /30, onderbrekingen /20 */
+function onderdelenHTML(n){
+  const p = n.luna_parts || {}; if (p.duur == null) return "";
+  const uitleg = {
+    duur: [p.tekort_min ? `${p.tekort_min < 60 ? p.tekort_min + " min" : urenMin(p.tekort_min)} korter dan 7u50` : "lang genoeg", p.diep_laag ? "weinig diepe slaap" : "", p.rem_laag ? "weinig REM" : ""].filter(Boolean).join(", "),
+    bedtijd: p.bedtijd_uitleg || "",
+    onder: p.keer_wakker != null ? `${p.keer_wakker}× wakker, ${p.wakker_min ?? 0} min` : "",
+  };
+  const rij = (naam, v, max, u) => `<div class="deel"><div class="dk"><span>${naam}</span><b>${v}<span class="muted">/${max}</span></b></div>
+    <div class="bar"><b style="width:${Math.round(100 * v / max)}%"></b></div>${u ? `<div class="hist-sub" style="display:block;white-space:normal">${esc(u)}</div>` : ""}</div>`;
+  return `<details class="disclose mt3"><summary><span>Zo is je score opgebouwd<span class="st">Duur, bedtijd en onderbrekingen, net als bij Apple</span></span></summary><div class="in onderdelen">
+    ${rij("Duur", p.duur, 50, uitleg.duur)}${rij("Bedtijd", p.bedtijd, 30, uitleg.bedtijd)}${rij("Onderbrekingen", p.onderbrekingen, 20, uitleg.onder)}
+    <p class="small muted mt2">Apple vertelt niet precies hoe zijn score werkt. Luna gebruikt dezelfde onderdelen en regels zoals Apple ze heeft uitgelegd, dus haar score ligt dicht bij die van Apple, maar is niet precies hetzelfde.</p>
+  </div></details>`;
 }
 function koppelNachtKaart(date){
   const w = document.getElementById("nachtweg");
